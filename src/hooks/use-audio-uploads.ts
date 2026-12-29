@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AudioFileValidationError, validateAudioFile } from "@/lib/audio-file";
 import { deleteAudio, refreshAudioPlayback, signAudioUpload, uploadAudioDirect, UploadRequestError, verifyAudio } from "@/lib/cloudinary-client";
 import { loadUploads, removeUpload, saveUpload } from "@/lib/upload-storage";
+import { removeTranscription } from "@/lib/transcription-storage";
 import type { UploadRecord } from "@/types/upload";
 import type { AudioPlayback } from "@/types/cloudinary";
 
@@ -41,6 +42,7 @@ export function useAudioUploads() {
   }
 
   async function forget(record: UploadRecord) {
+    await removeTranscription(record.publicId);
     await removeUpload(record.publicId);
     setRecords(items => items.filter(item => item.publicId !== record.publicId));
     setPlayback(items => { const next = { ...items }; delete next[record.publicId]; return next; });

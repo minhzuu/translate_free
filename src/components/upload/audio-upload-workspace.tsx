@@ -16,7 +16,8 @@ export function AudioUploadWorkspace() {
   const state = useAudioUploads();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const disabled = !state.ready || Boolean(state.operation);
+  const [transcribing, setTranscribing] = useState<string | null>(null);
+  const disabled = !state.ready || Boolean(state.operation) || transcribing !== null;
 
   function chooseFiles(files: FileList | null) {
     if (disabled || !files?.length) return;
@@ -59,8 +60,9 @@ export function AudioUploadWorkspace() {
         <h2 className="text-base font-semibold">Audio trong trình duyệt này{state.records.length ? ` (${state.records.length})` : ""}</h2>
         {state.ready && state.records.length === 0 && <p className="mt-3 text-sm leading-6 text-muted-foreground">Chưa có audio. Thêm một bài nghe để bắt đầu.</p>}
         <ul>{state.records.map(record => <UploadedAudioItem key={record.id} record={record} playback={state.playback[record.publicId]} disabled={disabled} active={state.operation?.publicId === record.publicId}
+          onTranscriptionActivity={active => setTranscribing(current => active ? record.publicId : current === record.publicId ? null : current)}
           onRecover={() => void state.recover(record)} onPlayback={() => void state.getPlayback(record)} onDelete={() => void state.deleteRecord(record)} />)}</ul>
-        <p className="mt-5 border-t pt-4 text-xs leading-6 text-muted-foreground">Thông tin quản lý audio nằm trong trình duyệt này. Xóa dữ liệu trang web có thể làm mất danh sách và quyền xóa file; audio trên Cloudinary không tự bị xóa. Nhận diện lời thoại và dịch song ngữ sẽ có ở các bước tiếp theo.</p>
+        <p className="mt-5 border-t pt-4 text-xs leading-6 text-muted-foreground">Audio, lời thoại và tiến độ được quản lý trong trình duyệt này. Xóa dữ liệu trang web có thể làm mất transcript và quyền xóa file; audio trên Cloudinary không tự bị xóa. Dịch song ngữ sẽ có ở bước tiếp theo.</p>
       </div>
     </section>
   );

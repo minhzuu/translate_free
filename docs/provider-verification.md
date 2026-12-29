@@ -30,15 +30,15 @@ Vercel Functions accept request bodies up to 4.5 MB by default and run for up to
 
 ## Current enforcement and planned caps
 
-The limits in `src/lib/limits.ts` are conservative website policies, not claims about a provider's theoretical maximum. The project has no public transcription or translation HTTP endpoints yet.
+The limits in `src/lib/limits.ts` are conservative website policies, not claims about a provider's theoretical maximum. Phase 3 exposes `/api/transcribe` for verified asset chunk selectors; no public translation endpoint exists yet. [Transcription verification](./transcription.md) records the short-file and three-chunk live tests.
 
 | Input or operation | Website cap | Status |
 | --- | ---: | --- |
-| Transcription audio bytes | 1 MiB per chunk | Enforced by the server-side Workers AI service schema |
+| Transcription audio bytes | 1 MiB per chunk | Streamed byte cap plus RIFF/PCM validation on server-generated 28-second mono 16 kHz WAV; also enforced by Workers AI input schema |
 | Translation source text | 1,000 characters per segment | Enforced by the server-side Workers AI service schema; one segment per call is implemented |
-| Provider request count | 30 per minute; 500 per day | Enforced by the server-side service budget. Development uses a bounded local counter; production fails closed unless the shared Upstash settings are present. No public model routes are wired yet. |
-| JSON request body | 32 KiB | Enforced on all four Cloudinary API routes via the bounded body-reader |
-| Transcription JSON request body | 2 MiB | Constant is defined; no public endpoint is wired yet. A 1 MiB chunk's base64 expansion fits within this cap and under Vercel's default 4.5 MB. |
+| Provider request count | 30 per minute; 500 per day | Enforced by the shared Cloudinary/Workers AI service budget. Development uses a bounded local counter; production fails closed unless shared Upstash settings are present. |
+| JSON request body | 32 KiB | Enforced on Cloudinary and transcription routes; `/api/transcribe` accepts metadata only |
+| Internal transcription payload budget | 2 MiB | Reserved envelope ceiling: 1 MiB WAV base64 is sent server-to-Cloudflare, not through a browser request to Vercel. The public endpoint never accepts audio bytes. |
 | Full audio file | 25 MiB | Browser preflight, sign metadata validation, and authoritative Cloudinary post-upload validation/cleanup; grant signature does not itself bind actual file bytes |
 | Full audio duration | 10 minutes | Browser metadata and authoritative Cloudinary post-upload checks; returned transcription timestamps are also bounded to 600 seconds |
 | Translation segments per batch | 5 | Planned; translation batches are not implemented |

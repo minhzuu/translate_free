@@ -83,3 +83,12 @@ test("production blocks provider traffic when shared counters are missing or exh
   };
   await assert.rejects(runWorkersAi("translation", { text: "Hello" }), hasStatus(429));
 });
+
+test("identifies daily free quota separately and rejects permanent model access errors", async () => {
+  globalThis.fetch = async () => Response.json({ errors: [{ code: 3036, message: "private upstream details" }] }, { status: 429 });
+  await assert.rejects(runWorkersAi("translation", { text: "Hello" }), (error: unknown) => error instanceof ApiError && error.code === "PROVIDER_QUOTA_EXCEEDED" && error.status === 429 && Number(error.retryAfterSeconds) > 0 && !error.message.includes("private"));
+  for (const status of [400, 401, 403, 404, 410, 413]) {
+    globalThis.fetch = async () => new Response("private upstream details", { status });
+    await assert.rejects(runWorkersAi("translation", { text: "Hello" }), (error: unknown) => error instanceof ApiError && error.code === "PROVIDER_REQUEST_REJECTED" && error.status === 422);
+  }
+});

@@ -25,10 +25,14 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 - Chọn/kéo thả MP3, WAV, M4A, kiểm tra nội dung và thời lượng; upload trực tiếp lên Cloudinary với tiến trình thật.
 - Audio authenticated, link nghe 15 phút, xác minh metadata phía server và xóa sau khi xác nhận.
 - Bản ghi quản lý/khôi phục upload trong IndexedDB, mở lại sau refresh và giữ thông tin khi upload/xóa bị lỗi.
+- Nhận diện tiếng Anh bằng Whisper, chia audio dài thành các chunk, transcript theo timestamp và nghe từ mốc được chọn.
+- Checkpoint từng chunk, tạm dừng/tiếp tục, khôi phục sau refresh; giữ kết quả khi lỗi mạng hoặc hết quota.
 
-Phase 1 và Phase 2 đã hoàn tất cho bản local. Website đã tải lên, phát và xóa audio; nhận diện lời thoại, dịch song ngữ, player nâng cao, lịch sử transcript và export thuộc các phase tiếp theo. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
+Phase 1–3 đã hoàn tất cho bản local. Website đã tải lên, nhận diện lời thoại tiếng Anh, nghe theo timestamp và xóa audio; dịch song ngữ, player nâng cao, quản lý lịch sử và export thuộc các phase tiếp theo. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
 
 Hướng dẫn giới hạn, upload gián đoạn và dọn file trong [ghi chú audio upload](./docs/audio-upload.md).
+
+Sau khi tải audio lên, bấm **Nhận diện lời thoại**. Có thể tạm dừng, tải lại trang và bấm **Tiếp tục nhận diện** để xử lý các đoạn còn thiếu. Bấm timestamp trong transcript để nghe lại. Cần browser hỗ trợ Web Locks qua HTTPS hoặc localhost; [ghi chú transcription](./docs/transcription.md) mô tả quota, phục hồi và các giới hạn thực tế.
 
 ## Cấu hình dịch vụ
 
@@ -50,7 +54,7 @@ Hướng dẫn giới hạn, upload gián đoạn và dọn file trong [ghi chú
 
 `runWorkersAi(task, input)` kiểm tra schema input/output và trả về kết quả có kiểu cho từng task. Transport có timeout 45 giây, không tự retry và không trả raw provider errors cho client. Các pipeline tiếp theo vẫn cần xác minh nội dung audio, độ dài thực tế và offset chunk. Cloudinary dùng `resource_type: video` cho audio khi triển khai upload.
 
-Kiểm tra kết nối thực tế ngày 2026-12-29: Cloudinary ping và đọc signed preset thành công; M2M100 dịch Anh–Việt thành công; Whisper nhận diện câu nói thử và trả segment có timestamp. Đây là kiểm tra kết nối trực tiếp với provider; luồng xử lý audio trên website chưa triển khai. Chi tiết quota, schema và giới hạn nằm trong [báo cáo kiểm tra provider](./docs/provider-verification.md).
+Kiểm tra thực tế ngày 2026-12-29: upload/phát/xóa Cloudinary và nhận diện Whisper qua website hoạt động với file ngắn và nhiều chunk. M2M100 đã kiểm tra kết nối Anh–Việt, nhưng chưa có luồng dịch trên website. Chi tiết quota, schema và giới hạn nằm trong [báo cáo kiểm tra provider](./docs/provider-verification.md).
 
 Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (2026-12-29), với hạn mức 10.000 Neuron/ngày UTC cho toàn tài khoản. Khi hết mức miễn phí, gói Free từ chối yêu cầu tiếp theo. Mức đã dùng/còn lại trong ngày cần xem trên dashboard; lệnh kiểm tra không suy đoán số dư này. Nếu đổi gói, cần cập nhật chính sách chi phí và docs trước khi tăng hạn mức website.
 
@@ -63,6 +67,7 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 - Các lệnh Workers AI có giới hạn kích thước/schema và dùng chung ngân sách 30 request/phút, 500 request/24 giờ. Giới hạn tính cả request lỗi và không bảo đảm chi phí bằng 0.
 - Local dùng bộ đếm bộ nhớ có giới hạn số khóa. Production/serverless dùng Upstash Redis; thiếu hoặc lỗi bộ đếm thì lệnh gọi provider bị từ chối, không bỏ qua rate limit. Trang web và health check vẫn mở trực tiếp.
 - Các endpoint `/api/cloudinary/{sign,verify,playback,asset}` dùng chung guard và ngân sách provider với Workers AI. Xác minh/xóa cần capability khớp public ID và marker được ký trong asset; không nhận URL tùy ý từ client.
+- `/api/transcribe` nhận JSON metadata tối đa 32 KiB; server tự xác minh asset và tải WAV chunk bằng URL ký chỉ giữ trên server. Bytes/channels/sample-rate/thời lượng WAV được kiểm tra trước khi gửi Whisper. Lỗi quota ngày (`3036`) không tự retry.
 - Đã cấu hình CSP, `nosniff`, chống nhúng iframe và policy quyền browser. CSP hiện cho phép inline script để tương thích bootstrap Next.js/theme; chưa có nonce CSP.
 
 ## Lệnh phát triển
@@ -79,7 +84,7 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 | `npm start` | Chạy bản production sau khi build |
 | `npm run check` | Lint, typecheck, test và build |
 
-CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Đã kiểm tra luồng upload/phát/xóa WAV, MP3, M4A qua browser với Cloudinary thật; kết quả ở ghi chú audio upload. Chưa có pipeline transcript/translation/export.
+CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Đã kiểm tra qua browser thật: upload/phát/xóa WAV/MP3/M4A, nhận diện MP3 ngắn và MP3 stereo ba chunk, pause/refresh/quota/resume và phát theo timestamp. Chưa có pipeline dịch song ngữ hoặc export.
 
 ## Cấu trúc
 
@@ -88,12 +93,14 @@ src/
   app/                  # Layout, trang khởi đầu, loading/error/404
     api/health/         # Liveness; không gọi provider hoặc trả cấu hình
     api/cloudinary/     # Ký upload, xác minh, playback, xóa audio
+    api/transcribe/     # Nhận diện từng chunk của asset đã xác minh
   components/           # Theme và các component shadcn/ui
   hooks/                # Điều phối upload và trạng thái khôi phục
   lib/                  # Env, guard, capability, validation, IndexedDB
   services/
     cloudinary/         # Cloudinary SDK server-only
     cloudflare/         # Workers AI REST transport server-only
+    transcription/      # Lấy WAV chunk, xác minh định dạng và nhận diện
   types/                # AudioProject và Segment
 ```
 

@@ -50,12 +50,23 @@ export async function runWorkersAi(
       },
     );
 
+    if (!response.ok) {
+      const details: unknown = await response.json().catch(() => null);
+      const errors = z.object({ errors: z.array(z.object({ code: z.number() })).optional() }).safeParse(details);
+      if (errors.success && errors.data.errors?.some(error => error.code === 3036)) {
+        const secondsToNextUtcDay = Math.max(1, Math.ceil((Math.floor(Date.now() / 86_400_000) * 86_400_000 + 86_400_000 - Date.now()) / 1_000));
+        throw new ApiError("PROVIDER_QUOTA_EXCEEDED", "Đã hết hạn mức Workers AI miễn phí trong ngày. Tiến độ đã được giữ lại; có thể tiếp tục sau khi quota đặt lại lúc 07:00 giờ Việt Nam.", 429, secondsToNextUtcDay);
+      }
+    }
     if (response.status === 429) {
       const delay = Number(response.headers.get("retry-after") ?? 60);
       throw new ApiError("PROVIDER_RATE_LIMIT", "Cloudflare đang giới hạn yêu cầu. Thử lại sau.", 429,
         Number.isFinite(delay) ? Math.max(1, Math.min(3_600, Math.ceil(delay))) : 60);
     }
     if (!response.ok) {
+      if ([400, 401, 403, 404, 410, 413].includes(response.status)) {
+        throw new ApiError("PROVIDER_REQUEST_REJECTED", "Cloudflare từ chối yêu cầu. Hãy kiểm tra model, quyền API hoặc định dạng audio trước khi thử lại.", 422);
+      }
       throw new ApiError("PROVIDER_ERROR", "Không thể xử lý yêu cầu với Cloudflare.", 502);
     }
 

@@ -68,16 +68,18 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 **Trạng thái Phase 2:** hoàn tất trên website local. Đã kiểm thử trình duyệt thật với WAV, MP3, M4A: upload trực tiếp, xác minh metadata, phát audio, tải lại trang, cấp lại link và xác nhận xóa. Đã kiểm tra file giả, file quá 25 MiB (không phát sinh request ký), quyền một file không xóa được file khác, và khôi phục upload bị ngắt. Các file thử đã được xóa. Xem [ghi chú vận hành upload](./docs/audio-upload.md) về lưu dữ liệu trình duyệt, dọn file mồ côi, giới hạn một giờ của chữ ký và bước cấu hình production.
 
 ## Phase 3 — Speech-to-Text và timestamp
-- [ ] Tích hợp Whisper Large V3 Turbo qua REST API phía server.
-- [ ] Chọn ngôn ngữ English hoặc auto nếu model hỗ trợ.
-- [ ] Chuẩn hóa output thực tế thành danh sách segment có start/end theo giây.
-- [ ] Với file dài, chia chunk theo giới hạn đã xác minh; dùng overlap nhỏ và offset tuyệt đối.
-- [ ] Ghép segment, loại trùng vùng overlap, giữ thứ tự và kiểm tra timestamp không vượt thời lượng audio.
-- [ ] Xử lý tuần tự hoặc concurrency giới hạn; retry có backoff với lỗi tạm thời, không retry vô hạn khi hết quota.
-- [ ] Lưu checkpoint từng chunk để tiếp tục khi refresh; không gọi lại chunk đã thành công.
-- [ ] Hiển thị tiến trình theo số chunk hoàn thành; cho phép hủy các request chưa chạy.
+- [x] Tích hợp Whisper Large V3 Turbo qua REST API phía server, endpoint `/api/transcribe` chỉ nhận asset capability và chunk index.
+- [x] Chọn ngôn ngữ English (`en`) cho website luyện nghe tiếng Anh.
+- [x] Chuẩn hóa output thực tế thành danh sách segment có start/end theo giây; không tạo timestamp giả khi model thiếu mốc thời gian.
+- [x] Với file dài, lấy từng WAV mono 16 kHz tối đa 28 giây từ Cloudinary đã xác minh; overlap 1 giây và offset tuyệt đối, dưới 1 MiB mỗi đoạn.
+- [x] Ghép segment, khử lặp ở vùng overlap, giữ thứ tự và clamp timestamp vào thời lượng audio.
+- [x] Xử lý tuần tự; retry tối đa hai lần với backoff cho lỗi tạm thời, dừng ngay khi hết quota/giới hạn request/cấu hình hoặc lỗi vĩnh viễn.
+- [x] Lưu checkpoint từng chunk vào IndexedDB trước khi gọi chunk tiếp theo; refresh tiếp tục từ chunk chưa hoàn tất. Web Locks ngăn hai tab cùng nhận diện một audio.
+- [x] Hiển thị số chunk hoàn thành và transcript một phần; Tạm dừng chờ lưu đoạn đang chạy rồi không khởi động request tiếp theo.
 
 **Điều kiện hoàn thành:** file MP3 ngắn và file nhiều chunk trả transcript đúng thứ tự, timestamp đồng bộ; lỗi giữa chừng không làm mất kết quả đã có.
+
+**Trạng thái Phase 3:** hoàn tất cho website local. MP3 ngắn và WAV ngắn nhận đúng câu nói thử; MP3 stereo 66,47 giây chia ba chunk, tạm dừng ở 1/3, refresh và giả lập hết quota vẫn giữ kết quả. Khi tiếp tục chỉ gọi chunk 1 và 2, hoàn tất 3/3; timestamp cuối nguồn hợp lệ và nghe từ mốc hơn 60 giây hoạt động. Xem [ghi chú transcription](./docs/transcription.md) về phép ghép overlap, quota, retry và giới hạn checkpoint.
 
 ## Phase 4 — Dịch song ngữ
 - [ ] Tích hợp M2M100 1.2B; kiểm chứng mã ngôn ngữ theo schema model.
