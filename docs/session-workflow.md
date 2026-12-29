@@ -40,6 +40,16 @@ Nếu provider xóa thất bại, transcript/capability còn nguyên để thử
 
 Không xóa toàn bộ Cache Storage, theme, ngân sách server hoặc dữ liệu của các dự án cũ từ giao diện trước. Reset chỉ áp dụng cho bài đang xử lý. Các bản ghi legacy không được tự mở thành lịch sử hoặc tự xóa hàng loạt.
 
+## Tạo mới
+
+Nút **Tạo mới** nằm cạnh tên file, khả dụng khi không có upload, xử lý hoặc dịch đang chạy. Nút thử xóa audio cũ rồi dọn phiên giống Xong; audio dừng hẳn và màn hình trở về ô chọn file. Không tự mở trình chọn file trong khi request bất đồng bộ đang chạy; bấm Chọn file audio để thêm bài tiếp theo.
+
+Khác với Xong (giữ transcript nếu provider báo lỗi), Tạo mới vẫn đóng transcript khi provider chưa xác nhận xóa được audio. Khi đó checkpoint và marker phiên cũ được dọn; bản ghi capability được giữ ở IndexedDB với trạng thái `cleanup-needed` và public ID được đưa vào `translate-free:pending-audio-cleanups`. Đây chỉ là hàng đợi dọn file, không phải lịch sử transcript. Giao diện báo rõ audio chưa được xóa và cho bấm **Thử dọn audio cũ**, trong khi vẫn nhận bài mới bình thường.
+
+Hàng đợi tồn tại sau refresh. Retry chỉ tác động các public ID được đưa vào hàng đợi bằng Tạo mới, không động đến phiên đang mở hoặc thư viện legacy. Chỉ bỏ capability/hàng đợi khi provider xác nhận xóa thành công. Nếu lưu trữ browser lỗi, không cố đóng phiên và làm mất capability. Không tự retry liên tục hay chạy background job để dọn audio.
+
+Lỗi `UPLOAD_NOT_SETTLED` có thể xảy ra khi provider không tìm thấy asset nhưng chữ ký upload còn thời hạn: upload cũ vẫn có thể hoàn tất muộn, nên server chưa xác nhận file đã được dọn. Tạo mới không bỏ qua kiểm tra đó; nó giữ riêng quyền dọn, cho làm bài mới và thử xóa lại sau. Nút này không tuyên bố audio đã xóa khi provider chưa xác nhận.
+
 ## Đóng tab hoặc refresh
 
 Đóng tab không bảo đảm hoàn tất request xóa trên server, nên website không dựa vào `beforeunload` để dọn audio. Muốn kết thúc và dọn phiên, dùng **Xong**. Nếu rời trang trước đó, mở lại cùng origin/browser để tiếp tục phiên chưa xong rồi dọn.

@@ -1,10 +1,22 @@
 import type { UploadRecord } from "@/types/upload";
-import { loadUploads, removeUpload } from "@/lib/upload-storage";
+import { loadUploads, removeUpload, saveUpload } from "@/lib/upload-storage";
 import { removeTranscription } from "@/lib/transcription-storage";
 import { deleteAudio } from "@/lib/cloudinary-client";
 
 export const ACTIVE_AUDIO_SESSION_KEY = "translate-free:active-audio-session";
+export const PENDING_AUDIO_CLEANUPS_KEY = "translate-free:pending-audio-cleanups";
 interface SessionMarker { publicId: string; remoteDeleted?: boolean }
+
+export function pendingAudioCleanups(): string[] {
+  const value: unknown = JSON.parse(localStorage.getItem(PENDING_AUDIO_CLEANUPS_KEY) ?? "[]");
+  if (!Array.isArray(value) || value.some(id => typeof id !== "string" || !/^audio-translator\/[a-f0-9-]{36}$/i.test(id))) throw new Error("Danh sách dọn audio không hợp lệ.");
+  return [...new Set(value)];
+}
+
+function savePendingCleanups(ids: string[]) {
+  if (ids.length) localStorage.setItem(PENDING_AUDIO_CLEANUPS_KEY, JSON.stringify(ids));
+  else localStorage.removeItem(PENDING_AUDIO_CLEANUPS_KEY);
+}
 
 function marker(): SessionMarker | null {
   const raw = localStorage.getItem(ACTIVE_AUDIO_SESSION_KEY);
@@ -48,4 +60,30 @@ export async function finishActiveAudio(record: UploadRecord) {
   await removeUpload(record.publicId);
   // Never remove a newer session's marker.
   if (marker()?.publicId === record.publicId) localStorage.removeItem(ACTIVE_AUDIO_SESSION_KEY);
+}
+
+/** Close the visible session while preserving the capability of an unconfirmed remote delete. */
+export async function deferActiveAudioCleanup(record: UploadRecord) {
+  const saved = marker();
+  if (!saved || saved.publicId !== record.publicId || saved.remoteDeleted) throw new Error("Phiên đã thay đổi. Hãy tải lại trang để dọn tiếp.");
+  await saveUpload({ ...record, status: "cleanup-needed" });
+  savePendingCleanups([...new Set([...pendingAudioCleanups(), record.publicId])]);
+  await removeTranscription(record.publicId);
+  if (marker()?.publicId === record.publicId) localStorage.removeItem(ACTIVE_AUDIO_SESSION_KEY);
+}
+
+/** Retry only explicitly queued assets; never touch the active session or legacy library. */
+export async function retryPendingAudioCleanups() {
+  const uploads = await loadUploads();
+  for (const publicId of pendingAudioCleanups()) {
+    if (marker()?.publicId === publicId) continue;
+    const record = uploads.find(item => item.publicId === publicId);
+    if (record) {
+      const result = await deleteAudio(record);
+      if (result.deleted !== true) throw new Error("Chưa xác nhận xóa audio cũ. Hãy thử lại sau.");
+      await removeTranscription(publicId);
+      await removeUpload(publicId);
+    }
+    savePendingCleanups(pendingAudioCleanups().filter(id => id !== publicId));
+  }
 }

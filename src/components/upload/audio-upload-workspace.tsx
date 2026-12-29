@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SimpleTranscriptionPanel } from "@/components/transcript/simple-transcription-panel";
@@ -8,7 +8,7 @@ import { useAudioSession } from "@/hooks/use-audio-session";
 
 const phaseLabels = {
   validating: "Đang kiểm tra audio…", uploading: "Đang tải audio lên…",
-  verifying: "Đang hoàn tất tải lên…", finishing: "Đang dọn phiên…",
+  verifying: "Đang hoàn tất tải lên…", finishing: "Đang dọn phiên…", cleaning: "Đang dọn audio cũ…",
 };
 
 export function AudioUploadWorkspace() {
@@ -46,7 +46,10 @@ export function AudioUploadWorkspace() {
         <textarea aria-label="Transcript" value="" readOnly disabled rows={6} placeholder="Thêm audio để tự động tạo transcript tiếng Anh." className="w-full resize-none rounded-lg border bg-muted/10 p-3 text-sm leading-7 placeholder:text-muted-foreground" />
       </div>
     </> : <div>
-      <h2 className="break-all text-base font-semibold">{state.record.name}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="min-w-0 flex-1 break-all text-base font-semibold">{state.record.name}</h2>
+        <Button variant="outline" disabled={busy || processing} onClick={() => void state.finish(true)}><Plus aria-hidden="true" />Tạo mới</Button>
+      </div>
       {state.record.status === "uploaded" && state.record.asset && !state.remoteDeleted
         ? <SimpleTranscriptionPanel key={state.record.id} record={state.record} disabled={busy} onActivity={setProcessing} onDone={() => void state.finish()} />
         : <div className="mt-5 space-y-4">
@@ -63,5 +66,10 @@ export function AudioUploadWorkspace() {
       {state.phase === "uploading" && <progress aria-label="Tiến trình upload audio" value={state.progress} max={100} className="mt-2 h-2 w-full accent-primary" />}
     </div>}
     {state.error && <p role="alert" className="mt-4 rounded border border-destructive/30 p-3 text-sm leading-6 text-destructive">{state.error}</p>}
+    {state.notice && <p role="status" className="mt-4 text-sm leading-6 text-muted-foreground">{state.notice}</p>}
+    {state.pendingCleanup && <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+      <span>Còn audio tạm từ phiên trước cần dọn.</span>
+      <Button variant="outline" size="sm" disabled={busy || processing} onClick={() => void state.retryCleanup()}>Thử dọn audio cũ</Button>
+    </div>}
   </section>;
 }
