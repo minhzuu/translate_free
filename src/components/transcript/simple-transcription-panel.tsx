@@ -212,7 +212,6 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
       {copyMessage && <p role={copyMessage.startsWith("Không thể") ? "alert" : "status"} aria-live="polite" className="text-sm text-muted-foreground">
         {copyMessage}
       </p>}
-      <p className="text-xs leading-5 text-muted-foreground">Sau khi copy, bấm Xong để xóa audio tạm và dọn transcript của phiên này.</p>
     </section>
   );
 }
