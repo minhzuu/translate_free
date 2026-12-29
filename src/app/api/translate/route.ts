@@ -4,6 +4,8 @@ import { assertSameOrigin, readJsonBody } from "@/lib/request-guard";
 import { translationRequestSchema } from "@/lib/translation-schemas";
 import { translateSegments } from "@/services/translation";
 
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);

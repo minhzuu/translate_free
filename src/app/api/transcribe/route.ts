@@ -4,6 +4,8 @@ import { assertSameOrigin, readJsonBody } from "@/lib/request-guard";
 import { transcriptionChunkRequestSchema } from "@/lib/transcription-schemas";
 import { transcribeAudioChunk } from "@/services/transcription";
 
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);

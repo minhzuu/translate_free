@@ -25,5 +25,6 @@ export function translationFailureStopsJob(code: string) {
   return [
     "PROVIDER_QUOTA_EXCEEDED", "RATE_LIMITED", "RATE_LIMIT_UNAVAILABLE", "PROVIDER_RATE_LIMIT",
     "CLOUDINARY_RATE_LIMIT", "PROVIDER_REQUEST_REJECTED", "CONFIGURATION_ERROR",
+    "TRANSLATION_TIME_BUDGET",
   ].includes(code);
 }

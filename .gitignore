@@ -43,3 +43,8 @@ next-env.d.ts
 
 # local runtime logs
 /logs/
+
+# Browser test artifacts may contain transcript or private backup data.
+/test-results/
+/playwright-report/
+/.playwright-mcp/

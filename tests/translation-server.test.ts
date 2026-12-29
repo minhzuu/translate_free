@@ -112,6 +112,57 @@ test("quota, rate limit, and configuration errors stop the remaining batch witho
   }
 });
 
+test("includes asset verification in the wall-clock budget and skips provider calls without 55 seconds remaining", async () => {
+  let now = 0;
+  let modelCalls = 0;
+  const service = createTranslationServiceForTests({
+    now: () => now,
+    verifyAudioUpload: async () => { now = 135_001; },
+    runWorkersAi: async () => { modelCalls += 1; return { translated_text: "too late" }; },
+  });
+
+  const result = await service.translateSegments({
+    ...valid,
+    segments: [...valid.segments, { id: "segment-3", text: "Goodbye." }],
+  });
+
+  assert.equal(modelCalls, 0);
+  assert.ok(result.results.every(segment => segment.status === "error" && segment.error.code === "TRANSLATION_TIME_BUDGET"));
+});
+
+test("keeps completed translations and does not start another call below the minimum remainder", async () => {
+  let now = 0;
+  let modelCalls = 0;
+  const service = createTranslationServiceForTests({
+    now: () => now,
+    verifyAudioUpload: async () => { now = 20_000; },
+    runWorkersAi: async (_task, input) => {
+      modelCalls += 1;
+      now += 60_000;
+      return { translated_text: `vi:${(input as { text: string }).text}` };
+    },
+  });
+
+  const result = await service.translateSegments({
+    ...valid,
+    segments: [...valid.segments, { id: "segment-3", text: "Goodbye." }],
+  });
+
+  assert.equal(modelCalls, 2);
+  assert.deepEqual(result.results, [
+    { id: "segment-1", translatedText: "vi:Hello there.", status: "completed" },
+    { id: "segment-2", translatedText: "vi:How are you?", status: "completed" },
+    {
+      id: "segment-3",
+      status: "error",
+      error: {
+        code: "TRANSLATION_TIME_BUDGET",
+        message: "Đã gần hết thời gian xử lý lượt dịch. Các đoạn còn lại được giữ lại để thử ở lượt sau.",
+      },
+    },
+  ]);
+});
+
 test("route rejects cross-origin requests and invalid bodies before touching providers", async () => {
   const crossOrigin = await POST(new Request("http://localhost:3000/api/translate", {
     method: "POST",

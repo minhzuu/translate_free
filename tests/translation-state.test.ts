@@ -29,5 +29,6 @@ test("quota, shared rate limit, and configuration errors stop future batches", (
   assert.equal(translationFailureStopsJob("PROVIDER_QUOTA_EXCEEDED"), true);
   assert.equal(translationFailureStopsJob("RATE_LIMITED"), true);
   assert.equal(translationFailureStopsJob("CONFIGURATION_ERROR"), true);
+  assert.equal(translationFailureStopsJob("TRANSLATION_TIME_BUDGET"), true);
   assert.equal(translationFailureStopsJob("PROVIDER_ERROR"), false);
 });

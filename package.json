@@ -11,7 +11,10 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "test": "tsx --conditions=react-server --test tests/*.test.ts",
     "check:providers": "node scripts/check-providers.mjs",
-    "setup:local": "node scripts/setup-local.mjs"
+    "setup:local": "node scripts/setup-local.mjs",
+    "test:e2e": "playwright test",
+    "check:client": "node scripts/check-client-secrets.mjs",
+    "check:release": "npm run check && npm run test:e2e && npm run check:client"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -29,6 +32,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
