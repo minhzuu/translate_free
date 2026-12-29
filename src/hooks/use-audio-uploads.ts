@@ -8,7 +8,7 @@ import { removeTranscription } from "@/lib/transcription-storage";
 import type { UploadRecord } from "@/types/upload";
 import type { AudioPlayback } from "@/types/cloudinary";
 
-type Operation = { phase: "validating" | "signing" | "uploading" | "verifying" | "playback" | "deleting"; publicId?: string };
+type Operation = { phase: "validating" | "signing" | "uploading" | "verifying" | "playback" | "deleting" | "saving"; publicId?: string };
 
 function errorMessage(error: unknown) {
   return error instanceof AudioFileValidationError || error instanceof UploadRequestError
@@ -124,5 +124,22 @@ export function useAudioUploads() {
     } catch (error) { await failed(error, record); } finally { finish(); }
   }
 
-  return { records, playback, ready, operation, progress, error, notice, uploadFile, recover, getPlayback, deleteRecord, reportError: setError };
+  async function renameRecord(record: UploadRecord, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 255) { setError("Tên project cần có từ 1 đến 255 ký tự."); return false; }
+    if (!start("saving", record.publicId)) return false;
+    try {
+      const latest = (await loadUploads()).find(item => item.publicId === record.publicId);
+      if (!latest) { setError("Project đã được xóa ở tab khác. Hãy tải lại trang."); return false; }
+      await persist({ ...latest, name: trimmed });
+      setNotice("Đã đổi tên project.");
+      return true;
+    } catch (error) { setError(errorMessage(error)); return false; } finally { finish(); }
+  }
+
+  async function reloadRecords() {
+    setRecords(await loadUploads());
+  }
+
+  return { records, playback, ready, operation, progress, error, notice, uploadFile, recover, getPlayback, deleteRecord, renameRecord, reloadRecords, reportError: setError };
 }

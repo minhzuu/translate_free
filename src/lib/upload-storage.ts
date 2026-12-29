@@ -135,6 +135,16 @@ export async function saveUpload(record: UploadRecord): Promise<void> {
   await runTransaction("readwrite", store => store.put(record));
 }
 
+/** Restore without overwriting an existing project's ownership or metadata. */
+export async function addUpload(record: UploadRecord): Promise<void> {
+  validateRecordBase(record);
+  if ((record.status === "uploaded" && !isValidAsset(record.asset, record.publicId))
+    || (record.asset !== undefined && !isValidAsset(record.asset, record.publicId))) {
+    throw new Error("Thông tin audio đã xác minh không hợp lệ.");
+  }
+  await runTransaction("readwrite", store => store.add(record));
+}
+
 /** Only remove a local owner record after Cloudinary confirms deletion. */
 export async function removeUpload(publicId: string): Promise<void> {
   if (!/^audio-translator\/[a-f0-9-]{36}$/i.test(publicId)) {

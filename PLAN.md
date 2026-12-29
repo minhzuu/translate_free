@@ -103,12 +103,12 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 **Điều kiện hoàn thành:** nghe và đối chiếu bản dịch trực tiếp, tua và lặp đoạn chính xác.
 
 ## Phase 6 — Lịch sử và xuất dữ liệu
-- [ ] Lưu project, metadata Cloudinary, transcript, bản dịch và checkpoint vào IndexedDB.
-- [ ] Mở lại project, đổi tên, xóa, khôi phục tiến trình và cấp lại URL playback khi cần.
-- [ ] Xuất SRT tiếng Anh, tiếng Việt, song ngữ; VTT, TXT, JSON.
-- [ ] SRT dùng timestamp HH:MM:SS,mmm; VTT dùng HH:MM:SS.mmm; kiểm tra start < end.
-- [ ] Copy transcript, import lại JSON để sao lưu và phục hồi giữa trình duyệt.
-- [ ] Thông báo rõ rằng xóa dữ liệu trình duyệt có thể mất lịch sử nhưng không tự xóa audio Cloudinary.
+- [x] Lưu project, metadata Cloudinary, transcript, bản dịch và checkpoint vào IndexedDB.
+- [x] Mở lại project, đổi tên, xóa, khôi phục tiến trình và cấp lại URL playback khi cần.
+- [x] Xuất SRT tiếng Anh, tiếng Việt, song ngữ; VTT, TXT, JSON.
+- [x] SRT dùng timestamp HH:MM:SS,mmm; VTT dùng HH:MM:SS.mmm; kiểm tra start < end.
+- [x] Copy transcript, import lại JSON để sao lưu và phục hồi giữa trình duyệt.
+- [x] Thông báo rõ rằng xóa dữ liệu trình duyệt có thể mất lịch sử nhưng không tự xóa audio Cloudinary.
 
 **Điều kiện hoàn thành:** refresh không mất kết quả, mở lại audio từ Cloudinary và xuất phụ đề hợp lệ.
 

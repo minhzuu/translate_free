@@ -28,7 +28,9 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 - Nhận diện tiếng Anh bằng Whisper, chia audio dài thành các chunk, transcript theo timestamp và nghe từ mốc được chọn.
 - Checkpoint từng chunk, tạm dừng/tiếp tục, khôi phục sau refresh; giữ kết quả khi lỗi mạng hoặc hết quota.
 
-Phase 1–5 đã hoàn tất cho bản local. Website hỗ trợ upload, nhận diện, dịch Anh–Việt, chỉnh sửa và luyện nghe với thanh phát cố định, tốc độ, lặp đoạn, highlight và tìm kiếm. Quản lý lịch sử và export thuộc các phase tiếp theo. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
+Phase 1–6 đã hoàn tất cho bản local. Website hỗ trợ upload, nhận diện, dịch Anh–Việt, chỉnh sửa và luyện nghe với thanh phát cố định, tốc độ, lặp đoạn, highlight và tìm kiếm. Đã có lịch sử project, đổi tên, xuất SRT/VTT/TXT/JSON, copy transcript và sao lưu/khôi phục project bằng JSON. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
+
+Xem [hướng dẫn lịch sử, xuất phụ đề và sao lưu](./docs/history-export.md) để phục hồi project giữa trình duyệt và phân biệt JSON transcript với bản sao lưu riêng có quyền quản lý audio.
 
 Xem [hướng dẫn luyện nghe](./docs/listening.md) về player, phím tắt, tự cuộn và lặp đoạn.
 

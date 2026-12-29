@@ -4,6 +4,7 @@ import { Languages, Mic, Pause, Pencil, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { activeSegment, searchTranscript } from "@/lib/listening";
 import { Button } from "@/components/ui/button";
+import { TranscriptExportControls } from "@/components/transcript/transcript-export-controls";
 import { useTranscription } from "@/hooks/use-transcription";
 import { useTranslation } from "@/hooks/use-translation";
 import { pendingTranslationSegments } from "@/lib/translation-state";
@@ -171,6 +172,7 @@ export function TranscriptionPanel({ record, disabled, onActivity, onSeek, curre
           })}
         </ol>
       </div>}
+      {state.segments.length > 0 && <TranscriptExportControls name={record.name} segments={state.segments} disabled={disabled || state.running || translation.running || editingId !== null} />}
       {finished && state.segments.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Không nhận được lời thoại trong audio này. Có thể file im lặng hoặc tiếng nói chưa đủ rõ.</p>}
       {!checkpoint && <p className="mt-3 text-xs leading-5 text-muted-foreground">Nhận diện tiếng Anh theo từng đoạn nhỏ. Giữ trang mở khi xử lý; có thể tạm dừng hoặc tiếp tục sau khi tải lại trang.</p>}
     </section>

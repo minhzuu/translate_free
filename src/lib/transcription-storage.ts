@@ -84,11 +84,13 @@ const checkpointSchema = z.object({
   }
 });
 
-function parseCheckpoint(value: unknown): TranscriptionCheckpoint {
+export function parseTranscriptionCheckpoint(value: unknown): TranscriptionCheckpoint {
   const parsed = checkpointSchema.safeParse(value);
   if (!parsed.success) throw new Error("The saved transcription checkpoint is invalid.");
   return parsed.data as TranscriptionCheckpoint;
 }
+
+const parseCheckpoint = parseTranscriptionCheckpoint;
 
 function isValidPublicId(publicId: string) {
   return /^audio-translator\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(publicId);
