@@ -2,6 +2,8 @@
 
 Giao diện hiện tại chỉ xử lý một audio tại một thời điểm. Sau khi tải và xác minh thành công, nhận diện tiếng Anh bắt đầu tự động. Không tự dịch, phát audio, xuất file hoặc tạo thư viện project.
 
+Transcript trên màn hình hiển thị khoảng thời gian của từng đoạn, ví dụ `[00:02.500 → 00:03.500]`. Nút Copy chỉ lấy lời thoại, không lấy các mốc này. Các nhãn thao tác dùng **Đang xử lý**, **Hoàn tất**, **Tạm dừng** và **Tiếp tục**.
+
 ## Copy
 
 Transcript được ghép từ `originalText` theo thứ tự segment, bỏ câu rỗng, ngăn các đoạn bằng dòng trống. Không chèn timestamp, ID, trạng thái hoặc tiếng Việt. Nếu câu nói có giờ như “Meet me at 09:30”, nội dung đó vẫn được giữ nguyên: chỉ loại metadata thời gian, không sửa lời thoại.

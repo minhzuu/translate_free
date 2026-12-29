@@ -31,7 +31,7 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
       const matching = saved && asset && saved.assetId === asset.assetId && saved.assetVersion === asset.version && Math.abs(saved.duration - asset.duration) < 0.001;
       current.current = matching ? saved : null;
       setCheckpoint(current.current); setReady(true);
-    }).catch(() => { if (active) setError("Không thể đọc tiến độ nhận diện trong trình duyệt. Hãy tải lại trang khi lưu trữ hoạt động."); });
+    }).catch(() => { if (active) setError("Không thể đọc tiến độ xử lý trong trình duyệt. Hãy tải lại trang khi lưu trữ hoạt động."); });
     return () => { active = false; mounted.current = false; pauseRequested.current = true; controller.current?.abort(); if (locked.current) activity.current(false); };
   }, [record.publicId, asset]);
 
@@ -58,7 +58,7 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
         if (result.assetId !== asset.assetId || result.assetVersion !== asset.version || result.duration !== asset.duration
           || result.totalChunks !== progress.chunks.length || result.chunk.id !== chunk.id || result.chunk.index !== chunk.index
           || result.chunk.start !== chunk.start || result.chunk.end !== chunk.end) {
-          throw new TranscriptionRequestError("Audio đã thay đổi hoặc đoạn nhận diện không khớp. Giữ lại tiến độ và kiểm tra audio.", "ASSET_CHANGED", 409);
+          throw new TranscriptionRequestError("Audio đã thay đổi hoặc đoạn transcript không khớp. Giữ lại tiến độ và kiểm tra audio.", "ASSET_CHANGED", 409);
         }
         progress = { ...progress, completedChunks: [...progress.completedChunks, { chunkId: chunk.id, segments: result.segments }], updatedAt: new Date().toISOString() };
         await persist(progress);
@@ -67,7 +67,7 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
       await persist({ ...progress, status: complete ? "completed" : "paused", updatedAt: new Date().toISOString() });
     } catch (error) {
       const cancelled = signal.aborted;
-      const message = error instanceof TranscriptionRequestError ? error.message : "Không thể lưu tiến độ nhận diện. Các đoạn đã lưu trước đó vẫn còn; hãy kiểm tra lưu trữ trình duyệt rồi tiếp tục.";
+      const message = error instanceof TranscriptionRequestError ? error.message : "Không thể lưu tiến độ xử lý. Các đoạn đã lưu trước đó vẫn còn; hãy kiểm tra lưu trữ trình duyệt rồi tiếp tục.";
       // Never mark a successful provider result as checkpointed when its write failed.
       const saved = current.current ?? progress;
       try { await persist({ ...saved, status: cancelled ? "paused" : "error", error: cancelled ? undefined : message, updatedAt: new Date().toISOString() }); } catch { /* Keep the last durable checkpoint. */ }
@@ -85,14 +85,14 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
     setRunning(true); setPausing(false); setError(""); activity.current(true);
     try {
       await navigator.locks.request(`transcription:${record.publicId}`, { ifAvailable: true }, async lock => {
-        if (!lock) { setError("Audio này đang được nhận diện ở tab khác. Hãy chờ tab đó hoàn tất."); return; }
+        if (!lock) { setError("Audio này đang được xử lý ở tab khác. Hãy chờ tab đó hoàn tất."); return; }
         // Another tab may have finished chunks since this component loaded.
         const latest = await loadTranscription(record.publicId);
         if (latest && latest.assetId === record.asset?.assetId && latest.assetVersion === record.asset?.version && Math.abs(latest.duration - record.asset.duration) < 0.001) current.current = latest;
         await processChunks();
       });
     } catch {
-      if (mounted.current) setError("Không thể mở tiến độ nhận diện. Hãy thử lại khi lưu trữ trình duyệt hoạt động.");
+      if (mounted.current) setError("Không thể mở tiến độ xử lý. Hãy thử lại khi lưu trữ trình duyệt hoạt động.");
     } finally {
       locked.current = false; controller.current = null; activity.current(false);
       if (mounted.current) { setRunning(false); setPausing(false); }
@@ -109,7 +109,7 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
     if (locked.current || !navigator.locks) throw new Error("Audio đang được xử lý hoặc trình duyệt không hỗ trợ khóa dữ liệu.");
     const expected = new Map(current.current?.completedChunks.flatMap(chunk => chunk.segments).map(segment => [segment.id, segment]));
     await navigator.locks.request(`transcription:${record.publicId}`, { ifAvailable: true }, async lock => {
-      if (!lock) throw new Error("Audio đang được nhận diện ở tab khác.");
+      if (!lock) throw new Error("Audio đang được xử lý ở tab khác.");
       const latest = await loadTranscription(record.publicId);
       if (!latest || latest.assetId !== asset?.assetId || latest.assetVersion !== asset.version) throw new Error("Audio đã thay đổi.");
       const byId = new Map(updates.map(segment => [segment.id, segment]));

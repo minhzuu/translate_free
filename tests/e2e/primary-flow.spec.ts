@@ -245,8 +245,9 @@ async function expectLocalSessionData(page: Page, expectedCount: number) {
 
 async function waitForDefaultTranscription(page: Page, calls: Calls) {
   await expect.poll(() => calls.transcribe).toBe(1);
-  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(english);
+  await expect(page.getByText("Hoàn tất: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]
+${english}`);
 }
 
 test("shows only the audio input and transcript workspace", async ({ page }) => {
@@ -328,7 +329,8 @@ test("keeps the transcript and local recovery data when Cloudinary cleanup fails
 
   await page.getByRole("button", { name: "Xong", exact: true }).click();
   await expect(page.locator("main").getByRole("alert")).toContainText("E2E delete temporarily failed.");
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(english);
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]
+${english}`);
   await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeVisible();
   await expectActiveSession(page);
   await expectLocalSessionData(page, 1);
@@ -471,20 +473,21 @@ test("pauses after one chunk, survives reload, and resumes only the unfinished c
   await uploadWave(page, "two-chunks.wav", 30);
 
   await expect.poll(() => providers.calls.transcribe).toBe(1);
-  await expect(page.getByRole("button", { name: "Tạm dừng nhận diện", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Tạm dừng nhận diện", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Tạm dừng", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tạm dừng", exact: true }).click();
   await expect(page.getByText("Đã lưu tiến độ: 1/2 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(english);
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]
+${english}`);
   expect(providers.calls.transcribeChunkIndices).toEqual([0]);
 
   await page.reload();
   await expect(page.getByText("Đã lưu tiến độ: 1/2 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tiếp tục nhận diện", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tiếp tục", exact: true })).toBeVisible();
   expect(providers.calls.transcribeChunkIndices).toEqual([0]);
 
-  await page.getByRole("button", { name: "Tiếp tục nhận diện", exact: true }).click();
-  await expect(page.getByText("Đã nhận diện: 2/2 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`${english}\n\n${secondEnglish}`);
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await expect(page.getByText("Hoàn tất: 2/2 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]\n${english}\n\n[00:27.200 → 00:28.300]\n${secondEnglish}`);
   expect(providers.calls.transcribeChunkIndices).toEqual([0, 1]);
 });
 
@@ -494,7 +497,7 @@ test("completes silent audio with an empty transcript and clears it with Xong", 
   await uploadWave(page, "silent.wav");
 
   await expect.poll(() => providers.calls.transcribe).toBe(1);
-  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Hoàn tất: 1/1 đoạn.", { exact: true })).toBeVisible();
   await expect(page.getByText("Không nhận được lời thoại trong audio này.", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
   await expect(page.getByRole("button", { name: "Copy transcript", exact: true })).toBeDisabled();
@@ -513,7 +516,7 @@ test("shows an explicit retry for malformed provider output without discarding t
   await uploadWave(page);
 
   await expect.poll(() => providers.calls.transcribe).toBe(1);
-  await expect(page.locator("main").getByRole("alert")).toContainText("Kết quả nhận diện không hợp lệ");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Kết quả transcript không hợp lệ");
   await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
   await expectActiveSession(page);

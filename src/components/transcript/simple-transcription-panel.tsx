@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranscription } from "@/hooks/use-transcription";
-import { transcriptText } from "@/lib/transcript-text";
+import { timedTranscriptText, transcriptText } from "@/lib/transcript-text";
 import type { UploadRecord } from "@/types/upload";
 
 interface SimpleTranscriptionPanelProps {
@@ -19,6 +19,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const autoStarted = useRef(false);
   const startRef = useRef(state.start);
   const text = transcriptText(state.segments);
+  const displayText = timedTranscriptText(state.segments);
   const completed = state.checkpoint?.completedChunks.length ?? 0;
   const total = state.checkpoint?.chunks.length ?? 0;
   const finished = state.checkpoint?.status === "completed";
@@ -53,8 +54,8 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const startLabel = failed && completed === 0
     ? "Thử lại"
     : state.checkpoint
-      ? "Tiếp tục nhận diện"
-      : "Nhận diện lời thoại";
+      ? "Tiếp tục"
+      : "Tạo transcript";
 
   return (
     <section aria-label={`Transcript ${record.name}`} className="mt-5 space-y-3">
@@ -63,7 +64,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
         <div className="flex flex-wrap gap-2">
           {state.running ? (
             <Button variant="outline" disabled={state.pausing} onClick={state.pause}>
-              {state.pausing ? "Đang tạm dừng…" : "Tạm dừng nhận diện"}
+              {state.pausing ? "Đang tạm dừng…" : "Tạm dừng"}
             </Button>
           ) : canStart ? (
             <Button variant="outline" disabled={disabled} onClick={() => void state.start()}>
@@ -79,25 +80,25 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
 
       {!state.ready && !state.error && <p role="status" className="text-sm text-muted-foreground">Đang chuẩn bị transcript…</p>}
       {state.running && total > 0 && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
-        Đang nhận diện: {completed}/{total} đoạn.
+        Đang xử lý: {completed}/{total} đoạn.
       </p>}
       {finished && total > 0 && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
-        Đã nhận diện: {completed}/{total} đoạn.
+        Hoàn tất: {completed}/{total} đoạn.
       </p>}
       {!state.running && !finished && state.checkpoint && total > 0 && <p className="text-sm text-muted-foreground">
         Đã lưu tiến độ: {completed}/{total} đoạn.
       </p>}
 
       {!state.running && failed && <p role="alert" className="text-sm text-destructive">
-        {state.error || state.checkpoint?.error || "Nhận diện chưa hoàn tất. Hãy thử lại."}
+        {state.error || state.checkpoint?.error || "Chưa tạo xong transcript. Hãy thử lại."}
       </p>}
 
       <textarea
         aria-label="Transcript"
         readOnly
-        value={text}
-        placeholder="Lời thoại sẽ hiện ở đây sau khi nhận diện bắt đầu."
-        rows={Math.max(5, Math.min(14, text.split("\n").length + 2))}
+        value={displayText}
+        placeholder="Transcript sẽ xuất hiện ở đây…"
+        rows={Math.max(5, Math.min(14, displayText.split("\n").length + 2))}
         className="w-full resize-y rounded-lg border border-border bg-background p-3 text-base leading-7 text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       />
 

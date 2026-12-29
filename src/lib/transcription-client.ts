@@ -46,13 +46,13 @@ export async function requestTranscriptionChunk(record: UploadRecord, chunkIndex
         });
       } catch (error) {
         if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-        if (error instanceof Error && error.name === "TimeoutError") throw new TranscriptionRequestError("Nhận diện quá thời gian cho phép. Kết quả trước đó vẫn được giữ lại.", "CLIENT_TIMEOUT", 504);
+        if (error instanceof Error && error.name === "TimeoutError") throw new TranscriptionRequestError("Xử lý quá thời gian cho phép. Kết quả trước đó vẫn được giữ lại.", "CLIENT_TIMEOUT", 504);
         throw new TranscriptionRequestError("Kết nối bị gián đoạn. Có thể tiếp tục từ đoạn chưa hoàn tất khi mạng ổn định.", "NETWORK_ERROR", 0);
       }
       const body = await response.json().catch(() => null);
-      if (!response.ok) throw new TranscriptionRequestError(body?.error?.message ?? "Không thể nhận diện đoạn audio này.", body?.error?.code ?? "TRANSCRIPTION_FAILED", response.status);
+      if (!response.ok) throw new TranscriptionRequestError(body?.error?.message ?? "Không thể tạo transcript cho đoạn audio này.", body?.error?.code ?? "TRANSCRIPTION_FAILED", response.status);
       const parsed = responseSchema.safeParse(body);
-      if (!parsed.success) throw new TranscriptionRequestError("Kết quả nhận diện không hợp lệ. Các đoạn đã lưu vẫn được giữ lại.", "INVALID_RESPONSE", 502);
+      if (!parsed.success) throw new TranscriptionRequestError("Kết quả transcript không hợp lệ. Các đoạn đã lưu vẫn được giữ lại.", "INVALID_RESPONSE", 502);
       return parsed.data;
     } catch (error) {
       const retryable = error instanceof TranscriptionRequestError

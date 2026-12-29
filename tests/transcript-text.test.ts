@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { transcriptText } from "@/lib/transcript-text";
+import { timedTranscriptText, transcriptText } from "@/lib/transcript-text";
 import type { Segment } from "@/types/audio-project";
 
 function segment(id: string, start: number, originalText: string, translatedText = "Xin chào."): Segment {
@@ -18,6 +18,13 @@ test("joins trimmed original transcript chunks and ignores timing and translatio
 
 test("preserves clock-like words spoken in the audio", () => {
   assert.equal(transcriptText([segment("spoken-time", 44, "Meet me at 09:30 tomorrow.")]), "Meet me at 09:30 tomorrow.");
+});
+
+test("shows timestamp ranges in the transcript while copying only spoken text", () => {
+  const segments = [segment("one", 2.5, "Hello."), segment("two", 62.125, "Meet at 09:30.")];
+  assert.equal(timedTranscriptText(segments), "[00:02.500 → 00:03.500]\nHello.\n\n[01:02.125 → 01:03.125]\nMeet at 09:30.");
+  assert.equal(transcriptText(segments), "Hello.\n\nMeet at 09:30.");
+  assert.equal(timedTranscriptText([]), "");
 });
 
 test("omits empty chunks and returns an empty string when there is no spoken text", () => {
