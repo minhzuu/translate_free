@@ -1,7 +1,8 @@
 "use client";
 
 import { Languages, Mic, Pause, Pencil, Save, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { activeSegment, searchTranscript } from "@/lib/listening";
 import { Button } from "@/components/ui/button";
 import { useTranscription } from "@/hooks/use-transcription";
 import { useTranslation } from "@/hooks/use-translation";
@@ -26,10 +27,22 @@ function translationStatusLabel(status: Segment["status"]) {
   }
 }
 
-export function TranscriptionPanel({ record, disabled, onActivity, onSeek }: {
+export function TranscriptionPanel({ record, disabled, onActivity, onSeek, currentTime = 0, isActiveAudio = false, onSegmentsChange }: {
   record: UploadRecord; disabled: boolean; onActivity: (active: boolean) => void; onSeek: (seconds: number) => void;
+  currentTime?: number; isActiveAudio?: boolean; onSegmentsChange?: (publicId: string, segments: Segment[]) => void;
 }) {
   const state = useTranscription(record, onActivity);
+  const [query, setQuery] = useState("");
+  const [autoScroll, setAutoScroll] = useState(true);
+  const list = useRef<HTMLOListElement>(null);
+  const activeId = isActiveAudio ? activeSegment(state.segments, currentTime)?.id : undefined;
+  useEffect(() => { onSegmentsChange?.(record.publicId, state.segments); }, [onSegmentsChange, record.publicId, state.segments]);
+  useEffect(() => {
+    if (!autoScroll || !activeId || !list.current) return;
+    const item = Array.from(list.current.children).find(child => child.getAttribute("data-segment-id") === activeId) as HTMLElement | undefined;
+    if (item) list.current.scrollTo({ top: Math.max(0, item.offsetTop - list.current.clientHeight / 3), behavior: "smooth" });
+  }, [activeId, autoScroll]);
+  const filtered = state.segments.filter(segment => searchTranscript(`${segment.originalText} ${segment.translatedText}`).includes(searchTranscript(query)));
   const translation = useTranslation(record, state.checkpoint, state.segments, state.updateSegments, onActivity);
   const [viewMode, setViewMode] = useState<ViewMode>("both");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -108,12 +121,18 @@ export function TranscriptionPanel({ record, disabled, onActivity, onSeek }: {
             </select>
           </label>
         </div>
-        <ol className="mt-3 max-h-96 space-y-3 overflow-y-auto pr-2" aria-label="Các đoạn lời thoại">
-          {state.segments.map(segment => {
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <input type="search" aria-label="Tìm lời thoại và bản dịch" placeholder="Tìm lời thoại hoặc bản dịch…" value={query} onChange={event => setQuery(event.target.value)} className="min-w-0 flex-1 rounded border bg-background p-2 text-sm" />
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={autoScroll} onChange={event => setAutoScroll(event.target.checked)} />Tự cuộn theo audio</label>
+        </div>
+        <p role="status" className="mt-2 text-xs text-muted-foreground">{filtered.length}/{state.segments.length} đoạn hiển thị</p>
+        {!filtered.length && <p className="mt-3 text-sm text-muted-foreground">Không tìm thấy đoạn phù hợp.</p>}
+        <ol ref={list} className="relative mt-3 max-h-96 space-y-3 overflow-y-auto pr-2" aria-label="Các đoạn lời thoại">
+          {filtered.map(segment => {
             const editing = editingId === segment.id;
             const showEnglish = viewMode === "both" || viewMode === "english";
             const showVietnamese = viewMode === "both" || viewMode === "vietnamese";
-            return <li key={segment.id} className="flex items-start gap-3 rounded-lg border p-3 text-sm leading-6">
+            return <li key={segment.id} data-segment-id={segment.id} aria-current={activeId === segment.id ? "true" : undefined} className={`flex items-start gap-3 rounded-lg border p-3 text-sm leading-6 ${activeId === segment.id ? "border-teal-600 bg-teal-50 dark:bg-teal-950" : ""}`}>
               <button type="button" disabled={disabled && !state.running} onClick={() => onSeek(segment.start)} className="shrink-0 rounded px-1 font-mono text-xs leading-6 text-teal-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-teal-400" aria-label={`Nghe từ ${timestamp(segment.start)}`}>
                 {timestamp(segment.start)}
               </button>

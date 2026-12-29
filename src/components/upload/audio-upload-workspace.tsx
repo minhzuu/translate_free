@@ -1,7 +1,9 @@
 "use client";
 
 import { Upload, CircleCheck } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { ListeningPlayer, type ListeningSelection } from "@/components/audio/listening-player";
+import type { Segment } from "@/types/audio-project";
 import { Button } from "@/components/ui/button";
 import { UploadedAudioItem } from "@/components/audio/uploaded-audio-item";
 import { useAudioUploads } from "@/hooks/use-audio-uploads";
@@ -14,6 +16,11 @@ const phaseLabels = {
 
 export function AudioUploadWorkspace() {
   const state = useAudioUploads();
+  const [selection, setSelection] = useState<ListeningSelection | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [segmentsByAudio, setSegmentsByAudio] = useState<Record<string, Segment[]>>({});
+  const publishSegments = useCallback((publicId: string, segments: Segment[]) => setSegmentsByAudio(previous => previous[publicId] === segments ? previous : { ...previous, [publicId]: segments }), []);
+  const selected = selection && state.records.some(record => record.publicId === selection.record.publicId) ? selection : null;
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [transcribing, setTranscribing] = useState<string | null>(null);
@@ -26,7 +33,7 @@ export function AudioUploadWorkspace() {
   }
 
   return (
-    <section id="upload" aria-labelledby="upload-title" className="scroll-mt-8">
+    <section id="upload" aria-labelledby="upload-title" className="scroll-mt-8 pb-72 sm:pb-56">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="mb-2 text-xs font-medium tracking-widest text-muted-foreground uppercase">Bắt đầu bài nghe</p>
@@ -59,11 +66,14 @@ export function AudioUploadWorkspace() {
       <div className="mt-8">
         <h2 className="text-base font-semibold">Audio trong trình duyệt này{state.records.length ? ` (${state.records.length})` : ""}</h2>
         {state.ready && state.records.length === 0 && <p className="mt-3 text-sm leading-6 text-muted-foreground">Chưa có audio. Thêm một bài nghe để bắt đầu.</p>}
-        <ul>{state.records.map(record => <UploadedAudioItem key={record.id} record={record} playback={state.playback[record.publicId]} disabled={disabled} active={state.operation?.publicId === record.publicId}
+        <ul>{state.records.map(record => <UploadedAudioItem key={record.id} record={record} disabled={disabled} active={state.operation?.publicId === record.publicId}
+          isActiveAudio={selected?.record.publicId === record.publicId} currentTime={selected?.record.publicId === record.publicId ? currentTime : 0} onSegmentsChange={publishSegments}
+          onSeek={time => setSelection({ record, time, sequence: Date.now() })}
           onTranscriptionActivity={active => setTranscribing(current => active ? record.publicId : current === record.publicId ? null : current)}
-          onRecover={() => void state.recover(record)} onPlayback={() => void state.getPlayback(record)} onDelete={() => void state.deleteRecord(record)} />)}</ul>
+          onRecover={() => void state.recover(record)} onPlayback={() => setSelection({ record, time: 0, sequence: Date.now() })} onDelete={() => void state.deleteRecord(record)} />)}</ul>
         <p className="mt-5 border-t pt-4 text-xs leading-6 text-muted-foreground">Audio, lời thoại, bản dịch và tiến độ được quản lý trong trình duyệt này. Xóa dữ liệu trang web có thể làm mất transcript và quyền xóa file; audio trên Cloudinary không tự bị xóa.</p>
       </div>
+      <ListeningPlayer selection={selected} segments={selected ? segmentsByAudio[selected.record.publicId] ?? [] : []} requestPlayback={state.getPlayback} onTime={setCurrentTime} />
     </section>
   );
 }

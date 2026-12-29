@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mergeTranscriptionChunks, planTranscriptionChunks } from "@/lib/transcription-core";
 import { loadTranscription, saveTranscription } from "@/lib/transcription-storage";
 import { requestTranscriptionChunk, TranscriptionRequestError } from "@/lib/transcription-client";
@@ -104,7 +104,7 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
     // Let the current result save, then stop before starting another request.
   }
 
-  const segments = checkpoint ? mergeTranscriptionChunks(checkpoint.completedChunks, checkpoint.duration, checkpoint.chunks) : [];
+  const segments = useMemo(() => checkpoint ? mergeTranscriptionChunks(checkpoint.completedChunks, checkpoint.duration, checkpoint.chunks) : [], [checkpoint]);
   async function updateSegments(updates: Segment[]) {
     if (locked.current || !navigator.locks) throw new Error("Audio đang được xử lý hoặc trình duyệt không hỗ trợ khóa dữ liệu.");
     const expected = new Map(current.current?.completedChunks.flatMap(chunk => chunk.segments).map(segment => [segment.id, segment]));

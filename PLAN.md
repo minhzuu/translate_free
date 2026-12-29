@@ -92,13 +92,13 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 **Điều kiện hoàn thành:** bản dịch khớp segment gốc, có thể sửa hoặc dịch lại mà không thay đổi timestamp.
 
 ## Phase 5 — Giao diện luyện nghe
-- [ ] Một workspace chính: khu vực upload, thông tin audio, transcript song ngữ và thanh phát cố định.
-- [ ] Play/pause, seek, volume, tốc độ 0.5x–2x, tua trước/sau.
-- [ ] Click timestamp để phát từ đầu đoạn; highlight đoạn đang phát và tự cuộn (có thể tắt).
-- [ ] Lặp đoạn hiện tại, chuyển đoạn trước/sau.
-- [ ] Chế độ English / Vietnamese / song ngữ; ẩn bản dịch để luyện nghe.
-- [ ] Tìm kiếm nội dung, chỉnh sửa inline, responsive và hỗ trợ bàn phím.
-- [ ] Hiển thị riêng tiến trình upload, transcription, translation; giữ kết quả một phần khi lỗi.
+- [x] Workspace upload, thông tin audio, transcript song ngữ và một thanh phát cố định dùng chung.
+- [x] Play/pause, seek, volume, tốc độ 0.5x–2x, tua trước/sau 10 giây.
+- [x] Click timestamp để phát từ đầu đoạn; highlight và tự cuộn trong transcript (có thể tắt).
+- [x] Lặp đoạn hiện tại, chuyển đoạn trước/sau theo transcript đầy đủ.
+- [x] Chế độ English / Vietnamese / song ngữ; ẩn bản dịch để luyện nghe.
+- [x] Tìm kiếm không phân biệt dấu/hoa thường trên cả hai ngôn ngữ, giữ chỉnh sửa inline và hỗ trợ bàn phím.
+- [x] Giữ riêng tiến trình upload, transcription, translation và các kết quả một phần khi lỗi.
 
 **Điều kiện hoàn thành:** nghe và đối chiếu bản dịch trực tiếp, tua và lặp đoạn chính xác.
 

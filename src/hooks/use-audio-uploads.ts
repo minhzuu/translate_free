@@ -110,6 +110,7 @@ export function useAudioUploads() {
       const url = await refreshAudioPlayback(record);
       setPlayback(items => ({ ...items, [record.publicId]: url }));
       setNotice("Link nghe đã sẵn sàng. Bấm phát để nghe audio.");
+      return url;
     } catch (error) { setError(errorMessage(error)); } finally { finish(); }
   }
 
