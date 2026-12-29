@@ -44,7 +44,7 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 
 `runWorkersAi(task, input)` trả về `unknown`; mỗi pipeline cần kiểm tra input/output thực tế trước khi dùng. Transport có timeout 45 giây, không tự retry và không trả raw provider errors cho client. Cloudinary dùng `resource_type: video` cho audio khi triển khai upload.
 
-Credentials, quyền API, quota, giới hạn audio và output timestamp chưa được kiểm thử với tài khoản thật. Các biến mật khẩu/session hiện chưa tạo cơ chế bảo vệ truy cập.
+Kiểm tra kết nối thực tế ngày 2026-12-29: Cloudinary ping và đọc signed preset thành công; M2M100 dịch Anh–Việt thành công; Whisper nhận diện câu nói thử và trả segment có timestamp. Đây là kiểm tra kết nối trực tiếp với provider; luồng xử lý audio trong ứng dụng chưa triển khai. Quota, giới hạn audio và độ đồng bộ trên file dài chưa được xác minh. Các biến mật khẩu/session hiện chưa tạo cơ chế bảo vệ truy cập.
 
 ## Lệnh phát triển
 

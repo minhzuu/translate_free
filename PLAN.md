@@ -51,7 +51,7 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 
 **Điều kiện hoàn thành:** chạy local, gọi thử thành công hai model và Cloudinary; không lộ secret trong client bundle.
 
-**Trạng thái setup:** đã có khung dự án và transport service phía server. Chưa kiểm thử API thật do chưa có credentials; chưa triển khai authentication, rate limit hoặc các endpoint xử lý audio. Phase 1 chưa hoàn thành toàn bộ.
+**Trạng thái setup:** đã có khung dự án và transport service phía server. Kiểm tra API thật ngày 2026-12-29: Cloudinary ping thành công, preset tồn tại và ở chế độ Signed; M2M100 dịch Anh–Việt thành công; Whisper nhận diện đúng câu nói thử và trả segment có timestamp. Chưa xác minh quota, giới hạn file/thời lượng hoặc độ đồng bộ trên audio dài; chưa triển khai authentication, rate limit hoặc các endpoint xử lý audio. Phase 1 chưa hoàn thành toàn bộ.
 
 ## Phase 2 — Upload và quản lý audio trên Cloudinary
 - [ ] Hỗ trợ MP3, WAV, M4A; kéo thả, kiểm tra MIME, dung lượng, thời lượng.
