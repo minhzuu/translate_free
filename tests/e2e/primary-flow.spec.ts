@@ -216,6 +216,57 @@ async function uploadWave(page: Page, name = "lesson.wav", seconds = defaultDura
   await expect(page.getByRole("button", { name: "Nghe audio", exact: true })).toBeVisible();
 }
 
+async function openDisclosure(page: Page, label: string) {
+  const summary = page.getByText(label, { exact: true });
+  await expect(summary).toBeVisible();
+  const isOpen = await summary.evaluate(element => element.closest("details")?.open ?? false);
+  if (!isOpen) await summary.click();
+}
+
+interface BackupFixture {
+  upload: {
+    id: string;
+    publicId: string;
+    name: string;
+    asset?: { assetId: string; publicId: string };
+  };
+  checkpoint?: {
+    publicId: string;
+    assetId: string;
+    completedChunks: Array<{
+      segments: Array<{ originalText: string; translatedText: string }>;
+    }>;
+  };
+}
+
+test("keeps the empty workspace focused and reveals secondary tools on request", async ({ page }) => {
+  await mockProviders(page);
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Transcript", exact: true })).toBeVisible();
+  await expect(page.getByText("Lời thoại và bản dịch sẽ xuất hiện ở đây.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Thanh phát luyện nghe" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Khôi phục JSON", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Quản lý bài nghe", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Xuất file", { exact: true })).toHaveCount(0);
+
+  await openDisclosure(page, "Lưu trữ và khôi phục");
+  await expect(page.getByRole("button", { name: "Khôi phục JSON", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Chọn bản sao lưu project JSON")).toBeHidden();
+
+  await uploadWave(page);
+  await expect(page.getByRole("heading", { name: "lesson.wav", exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Thanh phát luyện nghe" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
+
+  await openDisclosure(page, "Quản lý bài nghe");
+  await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
+});
+
 test("uploads, transcribes, translates, plays, exports and restores project history", async ({ page }, testInfo) => {
   const providers = await mockProviders(page);
   const segmentId = "chunk-0-0-2000-segment-0-200";
@@ -242,6 +293,12 @@ test("uploads, transcribes, translates, plays, exports and restores project hist
   await expect.poll(() => player.evaluate(audioElement => !(audioElement as HTMLAudioElement).paused)).toBe(true);
   await expect(page.locator(`[data-segment-id="${segmentId}"]`)).toHaveAttribute("aria-current", "true");
 
+  const exportSummary = page.locator("summary").filter({ hasText: "Xuất file" });
+  await exportSummary.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByLabel("Định dạng xuất", { exact: true })).toBeVisible();
+  // Native disclosure shortcuts must not toggle the global audio player.
+  await expect.poll(() => player.evaluate(audioElement => !(audioElement as HTMLAudioElement).paused)).toBe(true);
   await page.getByLabel("Định dạng xuất", { exact: true }).selectOption("srt");
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Tải transcript", exact: true }).click();
@@ -343,6 +400,7 @@ test("removes uploaded asset only after the owner confirms deletion", async ({ p
   const providers = await mockProviders(page);
   await page.goto("/");
   await uploadWave(page);
+  await openDisclosure(page, "Quản lý bài nghe");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Xóa lesson.wav", exact: true }).click();
   await expect(page.getByText("Đã xóa audio khỏi Cloudinary và trình duyệt.", { exact: true })).toBeVisible();
@@ -379,4 +437,69 @@ test("pauses after one chunk, survives refresh and resumes only the unfinished c
   await page.getByRole("button", { name: "Tiếp tục nhận diện", exact: true }).click();
   await expect(page.getByText("Đã nhận diện: 2/2 đoạn.", { exact: true })).toBeVisible();
   expect(providers.calls.transcribeChunkIndices).toEqual([0, 1]);
+});
+
+test("imports a second backup, switches saved transcripts and makes no new AI calls", async ({ page }, testInfo) => {
+  const providers = await mockProviders(page);
+  const secondEnglish = "A restored project sentence.";
+  const secondVietnamese = "Một câu trong project đã khôi phục.";
+  await page.goto("/");
+  await uploadWave(page, "first.wav");
+
+  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
+  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true }).click();
+  await expect(page.getByText(vietnamese, { exact: true })).toBeVisible();
+  expect(providers.calls.transcribe).toBe(1);
+  expect(providers.calls.translate).toBe(1);
+
+  await openDisclosure(page, "Quản lý bài nghe");
+  const backupDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Sao lưu project", exact: true }).click();
+  const backupDownload = await backupDownloadPromise;
+  const backupPath = testInfo.outputPath("first.project.json");
+  await backupDownload.saveAs(backupPath);
+  const firstBackup = JSON.parse(await readFile(backupPath, "utf8")) as BackupFixture;
+  if (!firstBackup.upload.asset || !firstBackup.checkpoint) throw new Error("The generated backup must include audio and transcript data.");
+
+  const secondBackup: BackupFixture = structuredClone(firstBackup);
+  if (!secondBackup.upload.asset || !secondBackup.checkpoint) throw new Error("The copied backup must include audio and transcript data.");
+  const secondPublicId = "audio-translator/22222222-2222-4222-8222-222222222222";
+  const secondAssetId = "e2e-restored-asset-id";
+  secondBackup.upload.id = secondPublicId;
+  secondBackup.upload.publicId = secondPublicId;
+  secondBackup.upload.name = "restored.wav";
+  secondBackup.upload.asset.publicId = secondPublicId;
+  secondBackup.upload.asset.assetId = secondAssetId;
+  secondBackup.checkpoint.publicId = secondPublicId;
+  secondBackup.checkpoint.assetId = secondAssetId;
+  for (const chunk of secondBackup.checkpoint.completedChunks) {
+    for (const segment of chunk.segments) {
+      segment.originalText = secondEnglish;
+      segment.translatedText = secondVietnamese;
+    }
+  }
+
+  await openDisclosure(page, "Lưu trữ và khôi phục");
+  await page.getByRole("button", { name: "Khôi phục JSON", exact: true }).click();
+  await page.getByLabel("Chọn bản sao lưu project JSON").setInputFiles({
+    name: "restored.project.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(secondBackup)),
+  });
+
+  await expect(page.getByRole("heading", { name: "restored.wav", exact: true })).toBeVisible();
+  await expect(page.getByText(secondEnglish, { exact: true })).toBeVisible();
+  await expect(page.locator('section[aria-label^="Lời thoại "]:visible')).toHaveCount(1);
+  expect(providers.calls.transcribe).toBe(1);
+  expect(providers.calls.translate).toBe(1);
+
+  const audioPicker = page.getByLabel("Chọn bài nghe", { exact: true });
+  await expect(audioPicker).toBeVisible();
+  await audioPicker.selectOption({ label: "first.wav" });
+  await expect(page.getByText(english, { exact: true })).toBeVisible();
+  await expect(page.getByText(secondEnglish, { exact: true })).toBeHidden();
+  await expect(page.locator('section[aria-label^="Lời thoại "]:visible')).toHaveCount(1);
+  expect(providers.calls.transcribe).toBe(1);
+  expect(providers.calls.translate).toBe(1);
 });

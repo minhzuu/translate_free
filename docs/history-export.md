@@ -4,13 +4,13 @@ Phase 6 dùng IndexedDB theo trình duyệt, không dùng Neon PostgreSQL hay đ
 
 ## Mở lại và quản lý
 
-Danh sách **Lịch sử project** tự mở lại sau refresh, sắp từ mới đến cũ. Có thể đổi tên (1–255 ký tự sau khi bỏ khoảng trắng hai đầu), thu gọn/mở project, tiếp tục nhận diện còn thiếu và dịch các đoạn đang chờ. Đổi tên không đổi public ID hoặc gọi lại provider.
+Các bài nghe tự mở lại sau refresh, sắp từ mới đến cũ. Giao diện chỉ mở một transcript; khi có nhiều bài, chọn ở **Bài nghe đang mở**. Phần **Quản lý bài nghe** dưới transcript chứa đổi tên (1–255 ký tự sau khi bỏ khoảng trắng hai đầu), sao lưu và xóa. Có thể tiếp tục nhận diện còn thiếu và dịch các đoạn đang chờ. Đổi tên không đổi public ID hoặc gọi lại provider.
 
 **Nghe audio** cấp lại URL 15 phút qua server; server kiểm tra capability và asset trước khi cấp. Bản sao lưu không chứa URL playback tạm thời. **Xóa** vẫn yêu cầu xác nhận, xóa audio Cloudinary rồi dọn metadata/checkpoint local khi provider xác nhận thành công. Bản sao lưu cũ không khôi phục được audio đã xóa trên Cloudinary.
 
 ## Xuất transcript
 
-Trong project có lời thoại, chọn ngôn ngữ Anh, Việt hoặc song ngữ, rồi chọn SRT, VTT, TXT hoặc JSON transcript. **Copy transcript** copy bản TXT theo ngôn ngữ xuất; clipboard cần HTTPS/localhost và quyền trình duyệt. Nếu clipboard bị chặn, tải TXT xuống.
+Trong project có lời thoại, mở **Xuất file**, chọn ngôn ngữ Anh, Việt hoặc song ngữ, rồi chọn SRT, VTT, TXT hoặc JSON transcript. **Copy transcript** luôn ở ngoài phần mở rộng, copy bản TXT theo ngôn ngữ xuất (mặc định song ngữ); clipboard cần HTTPS/localhost và quyền trình duyệt. Nếu clipboard bị chặn, tải TXT xuống.
 
 - Xuất toàn bộ segment đã lưu, không chỉ kết quả tìm kiếm đang hiển thị. Chặn xuất khi đang xử lý hoặc có trình sửa chưa lưu.
 - SRT dùng `HH:MM:SS,mmm`; VTT dùng `HH:MM:SS.mmm`. Timestamp được làm tròn mili giây và phải có `start < end` sau khi làm tròn; không tự sửa timestamp sai.
@@ -22,7 +22,7 @@ Trong project có lời thoại, chọn ngôn ngữ Anh, Việt hoặc song ng�
 
 Bấm **Sao lưu project** để tải file `.project.json`. File có `format: translate-free-audio-project`, `version: 1`, upload metadata, **owner token của audio đó**, checkpoint và bản dịch/chỉnh sửa đã lưu. Giữ file riêng: ai có file có thể nghe, xử lý và xóa audio tương ứng. File không chứa API key/secret của provider và không chứa audio gốc.
 
-Ở trình duyệt khác, mở cùng website và bấm **Khôi phục JSON** để chọn bản sao lưu, tối đa 10 MiB. Website kiểm tra cấu trúc/phiên bản, giới hạn metadata, chunk plan, timestamp, ID segment và liên kết checkpoint với đúng asset ID/version/duration. Trạng thái đang nhận diện được khôi phục thành tạm dừng; có thể bấm tiếp tục. File không hợp lệ bị từ chối trước khi ghi dữ liệu. Import không gọi AI hoặc upload lại audio.
+Ở trình duyệt khác, mở cùng website, mở **Lưu trữ và khôi phục** rồi bấm **Khôi phục JSON** để chọn bản sao lưu, tối đa 10 MiB. Website kiểm tra cấu trúc/phiên bản, giới hạn metadata, chunk plan, timestamp, ID segment và liên kết checkpoint với đúng asset ID/version/duration. Trạng thái đang nhận diện được khôi phục thành tạm dừng; có thể bấm tiếp tục. File không hợp lệ bị từ chối trước khi ghi dữ liệu. Import không gọi AI hoặc upload lại audio.
 
 Nếu public ID đã có bản ghi upload trong trình duyệt, import giữ nguyên bản hiện tại và báo trùng. Checkpoint có sẵn cũng được giữ nguyên: chỉ tiếp tục import khi chưa có upload và checkpoint trùng hoàn toàn với bản sao lưu, để phục hồi thao tác import bị ngắt. Không có thao tác ghi đè tự động. Hãy mở project đang có hoặc dùng trình duyệt khác để phục hồi bản cũ. Web Locks ngăn import/sao lưu cùng lúc với thao tác nhận diện/chỉnh sửa ở tab khác.
 

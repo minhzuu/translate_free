@@ -21,7 +21,7 @@ function timestamp(value: number) {
 
 function translationStatusLabel(status: Segment["status"]) {
   switch (status) {
-    case "completed": return "Đã dịch";
+    case "completed": return null;
     case "processing": return "Đang dịch";
     case "error": return "Cần thử lại";
     case "pending": return "Chờ dịch";
@@ -81,7 +81,7 @@ export function TranscriptionPanel({ record, disabled, onActivity, onSeek, curre
   return (
     <section aria-label={`Lời thoại ${record.name}`} className="mt-5 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h4 className="text-sm font-semibold">Lời thoại và bản dịch</h4>
+        <h3 className="text-lg font-semibold">Lời thoại và bản dịch</h3>
         {state.running ? <Button variant="outline" size="lg" onClick={state.pause} disabled={state.pausing}>
           <Pause aria-hidden="true" />{state.pausing ? "Đang tạm dừng…" : "Tạm dừng nhận diện"}
         </Button> : !finished && <Button variant="secondary" size="lg" disabled={disabled || !state.ready} onClick={() => void state.start()}>
@@ -96,14 +96,13 @@ export function TranscriptionPanel({ record, disabled, onActivity, onSeek, curre
       </div>}
       {!state.running && (state.error || checkpoint?.error) && <p role="alert" className="mt-3 text-xs leading-5 text-destructive">{state.error || checkpoint?.error}</p>}
 
-      {canTranslate && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
-        <div>
-          <p className="text-sm font-medium">Dịch sang tiếng Việt</p>
-          <p className="text-xs text-muted-foreground">{pendingCount} đoạn đang chờ dịch. Bản dịch đã nhập sẽ được giữ nguyên.</p>
-        </div>
-        {translation.running ? <Button variant="outline" size="lg" disabled={translation.stopping} onClick={translation.stop}>
+      {canTranslate && (pendingCount > 0 || translation.running) && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-primary pl-3">
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          {translation.running ? pendingCount > 0 ? `Đang dịch · còn ${pendingCount} đoạn chờ` : "Đang hoàn tất lượt dịch" : `${pendingCount} đoạn đang chờ dịch`}
+        </p>
+        {translation.running ? <Button variant="ghost" size="sm" disabled={translation.stopping} onClick={translation.stop}>
           <Pause aria-hidden="true" />{translation.stopping ? "Đang dừng…" : "Dừng sau lượt hiện tại"}
-        </Button> : <Button size="lg" disabled={disabled || !state.ready || pendingCount === 0} onClick={translation.translatePending}>
+        </Button> : <Button variant="ghost" size="sm" disabled={disabled || !state.ready || pendingCount === 0} onClick={translation.translatePending}>
           <Languages aria-hidden="true" />Dịch các đoạn đang chờ
         </Button>}
       </div>}
@@ -128,12 +127,12 @@ export function TranscriptionPanel({ record, disabled, onActivity, onSeek, curre
         </div>
         <p role="status" className="mt-2 text-xs text-muted-foreground">{filtered.length}/{state.segments.length} đoạn hiển thị</p>
         {!filtered.length && <p className="mt-3 text-sm text-muted-foreground">Không tìm thấy đoạn phù hợp.</p>}
-        <ol ref={list} className="relative mt-3 max-h-96 space-y-3 overflow-y-auto pr-2" aria-label="Các đoạn lời thoại">
+        <ol ref={list} className="relative mt-3 h-[min(60dvh,42rem)] min-h-[20rem] overflow-y-auto pr-2" aria-label="Các đoạn lời thoại">
           {filtered.map(segment => {
             const editing = editingId === segment.id;
             const showEnglish = viewMode === "both" || viewMode === "english";
             const showVietnamese = viewMode === "both" || viewMode === "vietnamese";
-            return <li key={segment.id} data-segment-id={segment.id} aria-current={activeId === segment.id ? "true" : undefined} className={`flex items-start gap-3 rounded-lg border p-3 text-sm leading-6 ${activeId === segment.id ? "border-teal-600 bg-teal-50 dark:bg-teal-950" : ""}`}>
+            return <li key={segment.id} data-segment-id={segment.id} aria-current={activeId === segment.id ? "true" : undefined} className={`flex items-start gap-3 border-b border-b-border/70 border-l-2 py-4 pl-3 text-sm leading-6 ${activeId === segment.id ? "border-l-teal-600" : "border-l-transparent"}`}>
               <button type="button" disabled={disabled && !state.running} onClick={() => onSeek(segment.start)} className="shrink-0 rounded px-1 font-mono text-xs leading-6 text-teal-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-teal-400" aria-label={`Nghe từ ${timestamp(segment.start)}`}>
                 {timestamp(segment.start)}
               </button>
@@ -152,16 +151,15 @@ export function TranscriptionPanel({ record, disabled, onActivity, onSeek, curre
                     <Button size="sm" disabled={disabled || translation.running} onClick={() => void saveEdit(segment)}><Save aria-hidden="true" />Lưu</Button>
                     <Button size="sm" variant="outline" disabled={translation.running} onClick={() => { setEditingId(null); setSaveError(""); }}><X aria-hidden="true" />Hủy</Button>
                   </div>
-                </div> : <div className="space-y-1.5">
-                  {showEnglish && <p lang="en" className="break-words">{segment.originalText}</p>}
+                </div> : <div className="space-y-2">
+                  {showEnglish && <p lang="en" className="break-words text-base leading-7 text-foreground">{segment.originalText}</p>}
                   {showVietnamese && (segment.translatedText
-                    ? <p lang="vi" className="break-words">{segment.translatedText}</p>
+                    ? <p lang="vi" className="break-words text-sm leading-6 text-muted-foreground">{segment.translatedText}</p>
                     : <p lang="vi" className="text-xs italic text-muted-foreground">Chưa có bản dịch tiếng Việt.</p>)}
-                  <p className="text-[11px] text-muted-foreground">{translationStatusLabel(segment.status)}</p>
+                  {segment.status !== "completed" && <p className="text-[11px] text-muted-foreground">{translationStatusLabel(segment.status)}</p>}
                   {translation.segmentErrors[segment.id] && <p role="alert" className="text-xs leading-5 text-destructive">{translation.segmentErrors[segment.id]}</p>}
-                  {segment.status === "error" && !translation.segmentErrors[segment.id] && <p className="text-xs text-muted-foreground">Bạn có thể thử dịch lại đoạn này.</p>}
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {finished && <Button size="sm" variant="outline" disabled={disabled || translation.running || segment.originalText.length > 1_000} onClick={() => translateOne(segment)}>
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {finished && <Button size="sm" variant="ghost" disabled={disabled || translation.running || segment.originalText.length > 1_000} onClick={() => translateOne(segment)}>
                       <Languages aria-hidden="true" />{segment.translatedText ? "Dịch lại đoạn" : "Dịch đoạn"}
                     </Button>}
                     <Button size="sm" variant="ghost" disabled={disabled || translation.running} onClick={() => beginEdit(segment)}><Pencil aria-hidden="true" />Sửa</Button>
