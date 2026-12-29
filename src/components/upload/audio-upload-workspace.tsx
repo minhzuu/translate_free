@@ -62,7 +62,7 @@ export function AudioUploadWorkspace() {
         <ul>{state.records.map(record => <UploadedAudioItem key={record.id} record={record} playback={state.playback[record.publicId]} disabled={disabled} active={state.operation?.publicId === record.publicId}
           onTranscriptionActivity={active => setTranscribing(current => active ? record.publicId : current === record.publicId ? null : current)}
           onRecover={() => void state.recover(record)} onPlayback={() => void state.getPlayback(record)} onDelete={() => void state.deleteRecord(record)} />)}</ul>
-        <p className="mt-5 border-t pt-4 text-xs leading-6 text-muted-foreground">Audio, lời thoại và tiến độ được quản lý trong trình duyệt này. Xóa dữ liệu trang web có thể làm mất transcript và quyền xóa file; audio trên Cloudinary không tự bị xóa. Dịch song ngữ sẽ có ở bước tiếp theo.</p>
+        <p className="mt-5 border-t pt-4 text-xs leading-6 text-muted-foreground">Audio, lời thoại, bản dịch và tiến độ được quản lý trong trình duyệt này. Xóa dữ liệu trang web có thể làm mất transcript và quyền xóa file; audio trên Cloudinary không tự bị xóa.</p>
       </div>
     </section>
   );

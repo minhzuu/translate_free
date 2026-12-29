@@ -6,6 +6,7 @@ import { loadTranscription, saveTranscription } from "@/lib/transcription-storag
 import { requestTranscriptionChunk, TranscriptionRequestError } from "@/lib/transcription-client";
 import type { TranscriptionCheckpoint } from "@/types/transcription";
 import type { UploadRecord } from "@/types/upload";
+import type { Segment } from "@/types/audio-project";
 
 export function useTranscription(record: UploadRecord, onActivity: (active: boolean) => void) {
   const asset = record.asset;
@@ -104,5 +105,25 @@ export function useTranscription(record: UploadRecord, onActivity: (active: bool
   }
 
   const segments = checkpoint ? mergeTranscriptionChunks(checkpoint.completedChunks, checkpoint.duration, checkpoint.chunks) : [];
-  return { checkpoint, ready, running, pausing, error, segments, start, pause };
+  async function updateSegments(updates: Segment[]) {
+    if (locked.current || !navigator.locks) throw new Error("Audio đang được xử lý hoặc trình duyệt không hỗ trợ khóa dữ liệu.");
+    const expected = new Map(current.current?.completedChunks.flatMap(chunk => chunk.segments).map(segment => [segment.id, segment]));
+    await navigator.locks.request(`transcription:${record.publicId}`, { ifAvailable: true }, async lock => {
+      if (!lock) throw new Error("Audio đang được nhận diện ở tab khác.");
+      const latest = await loadTranscription(record.publicId);
+      if (!latest || latest.assetId !== asset?.assetId || latest.assetVersion !== asset.version) throw new Error("Audio đã thay đổi.");
+      const byId = new Map(updates.map(segment => [segment.id, segment]));
+      for (const segment of latest.completedChunks.flatMap(chunk => chunk.segments)) {
+        const before = expected.get(segment.id);
+        if (byId.has(segment.id) && (!before || before.originalText !== segment.originalText || before.translatedText !== segment.translatedText)) {
+          throw new Error("Nội dung đã thay đổi ở tab khác. Hãy tải lại trước khi sửa hoặc dịch tiếp.");
+        }
+      }
+      await persist({ ...latest, updatedAt: new Date().toISOString(), completedChunks: latest.completedChunks.map(chunk => ({ ...chunk, segments: chunk.segments.map(segment => {
+        const updated = byId.get(segment.id);
+        return updated ? { ...segment, originalText: updated.originalText, translatedText: updated.translatedText, status: updated.status } : segment;
+      }) })) });
+    });
+  }
+  return { checkpoint, ready, running, pausing, error, segments, start, pause, updateSegments };
 }

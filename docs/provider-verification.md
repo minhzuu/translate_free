@@ -30,7 +30,7 @@ Vercel Functions accept request bodies up to 4.5 MB by default and run for up to
 
 ## Current enforcement and planned caps
 
-The limits in `src/lib/limits.ts` are conservative website policies, not claims about a provider's theoretical maximum. Phase 3 exposes `/api/transcribe` for verified asset chunk selectors; no public translation endpoint exists yet. [Transcription verification](./transcription.md) records the short-file and three-chunk live tests.
+The limits in `src/lib/limits.ts` are conservative website policies, not claims about a provider's theoretical maximum. Phase 3 exposes `/api/transcribe` for verified asset chunk selectors; Phase 4 also exposes the owned-asset `/api/translate` endpoint. [Transcription verification](./transcription.md) records the short-file and three-chunk live tests.
 
 | Input or operation | Website cap | Status |
 | --- | ---: | --- |
@@ -41,7 +41,7 @@ The limits in `src/lib/limits.ts` are conservative website policies, not claims 
 | Internal transcription payload budget | 2 MiB | Reserved envelope ceiling: 1 MiB WAV base64 is sent server-to-Cloudflare, not through a browser request to Vercel. The public endpoint never accepts audio bytes. |
 | Full audio file | 25 MiB | Browser preflight, sign metadata validation, and authoritative Cloudinary post-upload validation/cleanup; grant signature does not itself bind actual file bytes |
 | Full audio duration | 10 minutes | Browser metadata and authoritative Cloudinary post-upload checks; returned transcription timestamps are also bounded to 600 seconds |
-| Translation segments per batch | 5 | Planned; translation batches are not implemented |
+| Translation segments per batch | 5 | Enforced: at most five separately translated segments per HTTP request |
 
 The request-count budget is not a spend cap: 500 long audio requests could exceed the account's free daily Neuron allowance. A 10-minute Whisper request uses about 466 Neurons at the published rate. Add aggregate audio-duration accounting before public transcription if the website needs a strict per-day spend ceiling.
 

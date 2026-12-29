@@ -82,12 +82,12 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 **Trạng thái Phase 3:** hoàn tất cho website local. MP3 ngắn và WAV ngắn nhận đúng câu nói thử; MP3 stereo 66,47 giây chia ba chunk, tạm dừng ở 1/3, refresh và giả lập hết quota vẫn giữ kết quả. Khi tiếp tục chỉ gọi chunk 1 và 2, hoàn tất 3/3; timestamp cuối nguồn hợp lệ và nghe từ mốc hơn 60 giây hoạt động. Xem [ghi chú transcription](./docs/transcription.md) về phép ghép overlap, quota, retry và giới hạn checkpoint.
 
 ## Phase 4 — Dịch song ngữ
-- [ ] Tích hợp M2M100 1.2B; kiểm chứng mã ngôn ngữ theo schema model.
-- [ ] Dịch Anh–Việt theo segment, giữ nguyên ID và timestamp.
-- [ ] Thử nhóm câu để tăng ngữ cảnh chỉ khi có cơ chế ánh xạ kết quả tin cậy; fallback dịch riêng segment.
-- [ ] Giới hạn concurrency, retry từng đoạn lỗi và cho phép dịch lại đoạn được chọn.
-- [ ] Cho phép chỉnh sửa cả câu tiếng Anh và tiếng Việt; không ghi đè nội dung chỉnh sửa ngoài ý muốn.
-- [ ] Hiển thị trạng thái chưa dịch, đang dịch, hoàn thành, lỗi.
+- [x] Tích hợp M2M100 1.2B; mã ngôn ngữ `en` → `vi`, đã kiểm chứng với API thật.
+- [x] Dịch Anh–Việt theo segment, giữ nguyên ID và timestamp.
+- [x] Dùng dịch riêng từng segment để giữ ánh xạ tin cậy; mỗi HTTP request tối đa 5 segment, không đoán ranh giới từ một bản dịch gộp.
+- [x] Gọi model tuần tự, giữ kết quả một phần; cho phép thử lại đoạn lỗi hoặc dịch lại đoạn được chọn, dừng batch khi hết quota/cấu hình bị lỗi.
+- [x] Chỉnh sửa câu tiếng Anh và tiếng Việt; lưu cùng checkpoint, bảo vệ bản dịch chỉnh tay trước kết quả đến muộn và yêu cầu xác nhận dịch lại nội dung đã có.
+- [x] Hiển thị trạng thái chưa dịch, đang dịch, hoàn thành, lỗi; chế độ Anh/Việt/song ngữ.
 
 **Điều kiện hoàn thành:** bản dịch khớp segment gốc, có thể sửa hoặc dịch lại mà không thay đổi timestamp.
 

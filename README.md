@@ -28,7 +28,7 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 - Nhận diện tiếng Anh bằng Whisper, chia audio dài thành các chunk, transcript theo timestamp và nghe từ mốc được chọn.
 - Checkpoint từng chunk, tạm dừng/tiếp tục, khôi phục sau refresh; giữ kết quả khi lỗi mạng hoặc hết quota.
 
-Phase 1–3 đã hoàn tất cho bản local. Website đã tải lên, nhận diện lời thoại tiếng Anh, nghe theo timestamp và xóa audio; dịch song ngữ, player nâng cao, quản lý lịch sử và export thuộc các phase tiếp theo. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
+Phase 1–4 đã hoàn tất cho bản local. Website hỗ trợ upload, nhận diện, dịch Anh–Việt, chỉnh sửa lời thoại và nghe theo timestamp. Player nâng cao, quản lý lịch sử và export thuộc các phase tiếp theo. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
 
 Hướng dẫn giới hạn, upload gián đoạn và dọn file trong [ghi chú audio upload](./docs/audio-upload.md).
 
@@ -54,7 +54,7 @@ Sau khi tải audio lên, bấm **Nhận diện lời thoại**. Có thể tạm
 
 `runWorkersAi(task, input)` kiểm tra schema input/output và trả về kết quả có kiểu cho từng task. Transport có timeout 45 giây, không tự retry và không trả raw provider errors cho client. Các pipeline tiếp theo vẫn cần xác minh nội dung audio, độ dài thực tế và offset chunk. Cloudinary dùng `resource_type: video` cho audio khi triển khai upload.
 
-Kiểm tra thực tế ngày 2026-12-29: upload/phát/xóa Cloudinary và nhận diện Whisper qua website hoạt động với file ngắn và nhiều chunk. M2M100 đã kiểm tra kết nối Anh–Việt, nhưng chưa có luồng dịch trên website. Chi tiết quota, schema và giới hạn nằm trong [báo cáo kiểm tra provider](./docs/provider-verification.md).
+Kiểm tra thực tế ngày 2026-12-29: upload/phát/xóa Cloudinary, nhận diện Whisper và dịch M2M100 Anh–Việt. Chi tiết quota, schema và giới hạn nằm trong [báo cáo kiểm tra provider](./docs/provider-verification.md).
 
 Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (2026-12-29), với hạn mức 10.000 Neuron/ngày UTC cho toàn tài khoản. Khi hết mức miễn phí, gói Free từ chối yêu cầu tiếp theo. Mức đã dùng/còn lại trong ngày cần xem trên dashboard; lệnh kiểm tra không suy đoán số dư này. Nếu đổi gói, cần cập nhật chính sách chi phí và docs trước khi tăng hạn mức website.
 
@@ -84,7 +84,7 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 | `npm start` | Chạy bản production sau khi build |
 | `npm run check` | Lint, typecheck, test và build |
 
-CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Đã kiểm tra qua browser thật: upload/phát/xóa WAV/MP3/M4A, nhận diện MP3 ngắn và MP3 stereo ba chunk, pause/refresh/quota/resume và phát theo timestamp. Chưa có pipeline dịch song ngữ hoặc export.
+CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Browser được kiểm tra với Cloudinary/Whisper/M2M100 thật; xem ghi chú từng phase. Export chưa triển khai.
 
 ## Cấu trúc
 
@@ -119,3 +119,7 @@ Website được mở công khai cho người quen, không yêu cầu tài kho�
 - [Cloudinary Node.js SDK](https://cloudinary.com/documentation/node_integration)
 - [Cloudflare Whisper](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/)
 - [Cloudflare M2M100](https://developers.cloudflare.com/workers-ai/models/m2m100-1.2b/)
+
+## Dịch và chỉnh sửa lời thoại
+
+Sau nhận diện, bấm dịch các đoạn chưa có bản dịch. Có thể chọn Anh/Việt/song ngữ, sửa từng câu và dịch lại riêng đoạn. Bản dịch được lưu cùng checkpoint, giữ nguyên timestamp. Xem [Phase 4](./docs/translation.md) về giới hạn và bảo vệ nội dung đã sửa.

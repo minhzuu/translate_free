@@ -1,6 +1,6 @@
 # Nhận diện lời thoại — Phase 3
 
-Website nhận diện lời thoại **tiếng Anh** bằng Cloudflare `@cf/openai/whisper-large-v3-turbo`. Chưa có dịch tiếng Việt hoặc export phụ đề. Audio gốc vẫn ở Cloudinary; transcript và tiến độ nằm trong browser hiện tại.
+Website nhận diện lời thoại **tiếng Anh** bằng Cloudflare `@cf/openai/whisper-large-v3-turbo`. Dịch tiếng Việt được mô tả ở [Phase 4](./translation.md); export phụ đề thuộc phase sau. Audio gốc vẫn ở Cloudinary; transcript và tiến độ nằm trong browser hiện tại.
 
 ## Sử dụng
 
