@@ -10,6 +10,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,4 +18,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm audit --audit-level=high
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check:release
+        env:
+          # Public test sentinels: the client scan must never find them in build assets.
+          CLOUDINARY_API_SECRET: ci-cloudinary-secret-never-public
+          CLOUDFLARE_API_TOKEN: ci-cloudflare-token-never-public
+          ASSET_TOKEN_SECRET: ci-asset-signing-secret-never-public-32-bytes
+          UPSTASH_REDIS_REST_TOKEN: ci-redis-token-never-public
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-failures
+          path: test-results/e2e/
+          retention-days: 7

@@ -1,6 +1,6 @@
 # Audio upload — Phase 2
 
-Website mở trực tiếp trên trình duyệt, không có đăng nhập. Phase này hỗ trợ tải audio, nghe thử, mở lại sau refresh và xóa file; chưa có transcript hoặc bản dịch trên website.
+Website mở trực tiếp trên trình duyệt, không có đăng nhập. Tài liệu Phase 2 này mô tả tải audio, nghe thử, mở lại sau refresh và xóa file. Website hiện đã có [nhận diện lời thoại](./transcription.md), [dịch](./translation.md) và [xuất/sao lưu project](./history-export.md).
 
 ## Luồng xử lý
 

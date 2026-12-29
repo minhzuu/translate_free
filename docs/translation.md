@@ -4,11 +4,13 @@ Website dịch lời thoại tiếng Anh sang tiếng Việt bằng Cloudflare M
 
 Mỗi segment được dịch riêng để giữ ánh xạ ID tin cậy. Một request có tối đa 5 segment, mỗi đoạn tối đa 1.000 ký tự; không ghép nhiều câu rồi đoán ranh giới bản dịch. Kết quả dịch chỉ thay đổi nội dung/trạng thái, không đổi timestamp.
 
+Phase 7 giới hạn thời gian một lượt ở ngân sách 190 giây, tính cả xác minh audio; không bắt đầu call model mới khi còn dưới 55 giây. Các đoạn đã dịch vẫn trả về/lưu được; đoạn chưa gửi nhận `TRANSLATION_TIME_BUDGET`, browser dừng job và cho thử tiếp. AI routes khai báo `maxDuration = 300`; chi tiết hosting và các deadline ở [hướng dẫn deploy](./deployment.md).
+
 Endpoint `POST /api/translate` kiểm tra Origin, JSON/schema, capability của audio qua Cloudinary và ngân sách provider trước khi gọi model. Nó không nhận URL audio tùy ý. Lỗi một đoạn được trả cùng các đoạn thành công; quota hoặc lỗi cấu hình dừng các lệnh tiếp theo. Không tự chuyển model/provider hoặc bật trả phí.
 
 Giao diện có chế độ Anh, Việt và song ngữ. Có thể sửa câu nguồn hoặc bản dịch, lưu/hủy thay đổi và dịch lại riêng đoạn. Dịch lại nội dung có bản dịch yêu cầu xác nhận. Kết quả background chỉ áp dụng nếu câu nguồn và bản dịch vẫn khớp snapshot lúc bắt đầu; kết quả cũ không ghi đè nội dung mới. Các lần ghi đọc lại checkpoint và từ chối nếu dữ liệu được sửa từ tab khác.
 
-Transcript/bản dịch dùng checkpoint IndexedDB hiện tại. Xóa dữ liệu browser làm mất bản dịch; chưa có đồng bộ thiết bị hoặc export. Nội dung model có thể cần chỉnh lại; website không bảo đảm bản dịch chính xác tuyệt đối. Các đoạn quá dài cần rút gọn câu nguồn trước khi dịch.
+Transcript/bản dịch dùng checkpoint IndexedDB hiện tại. Xóa dữ liệu browser có thể làm mất bản dịch; không tự đồng bộ giữa thiết bị. Đã có [xuất phụ đề và sao lưu/khôi phục JSON](./history-export.md) từ Phase 6. Nội dung model có thể cần chỉnh lại; website không bảo đảm bản dịch chính xác tuyệt đối. Các đoạn quá dài cần rút gọn câu nguồn trước khi dịch.
 
 Các trạng thái gồm chưa dịch, đang dịch, hoàn thành và lỗi. Kết quả mỗi batch được lưu trước khi tiếp tục; các đoạn thành công không bị bỏ khi batch khác lỗi. Dịch tự động chỉ chọn các đoạn còn thiếu/lỗi, không tự dịch lại các đoạn hoàn tất.
 

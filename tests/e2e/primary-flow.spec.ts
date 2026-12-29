@@ -5,15 +5,16 @@ const origin = "http://127.0.0.1:3100";
 const publicId = "audio-translator/11111111-1111-4111-8111-111111111111";
 const ownerToken = "e2e-owner-capability-with-enough-bytes.fake-signature-value";
 const playbackUrl = "https://res.cloudinary.com/e2e/audio/upload/v1/lesson.wav";
-const duration = 2;
-const segmentId = "chunk-0-0-2000-segment-0-200";
+const defaultDuration = 2;
 const english = "A short test sentence.";
 const vietnamese = "Một câu thử ngắn.";
 
 interface E2eOptions {
   uploadFails?: boolean;
-  transcription?: "success" | "quota" | "malformed" | "network";
+  transcription?: "success" | "silence" | "quota" | "malformed" | "network";
   translation?: "success" | "quota" | "network";
+  duration?: number;
+  firstChunkDelayMs?: number;
 }
 
 interface Calls {
@@ -22,11 +23,12 @@ interface Calls {
   verify: number;
   playback: number;
   transcribe: number;
+  transcribeChunkIndices: number[];
   translate: number;
   delete: number;
 }
 
-function silentWave(seconds = duration): Buffer {
+function silentWave(seconds = defaultDuration): Buffer {
   const sampleRate = 16_000;
   const bitsPerSample = 16;
   const channels = 1;
@@ -49,6 +51,16 @@ function silentWave(seconds = duration): Buffer {
   return wave;
 }
 
+function chunkPlan(sourceDuration: number) {
+  const chunks: Array<{ id: string; index: number; start: number; end: number }> = [];
+  for (let start = 0, index = 0; start < sourceDuration; start += 27, index += 1) {
+    const roundedStart = Math.round(start * 1_000) / 1_000;
+    const end = Math.min(start + 28, sourceDuration);
+    chunks.push({ id: `chunk-${index}-${Math.round(roundedStart * 1_000)}-${Math.round(end * 1_000)}`, index, start: roundedStart, end });
+  }
+  return chunks;
+}
+
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({
     status,
@@ -59,11 +71,12 @@ function json(route: Route, body: unknown, status = 200) {
 }
 
 async function mockProviders(page: Page, options: E2eOptions = {}) {
-  const calls: Calls = { sign: 0, directUpload: 0, verify: 0, playback: 0, transcribe: 0, translate: 0, delete: 0 };
+  const calls: Calls = { sign: 0, directUpload: 0, verify: 0, playback: 0, transcribe: 0, transcribeChunkIndices: [], translate: 0, delete: 0 };
   let uploadFails = options.uploadFails ?? false;
   let transcription = options.transcription ?? "success";
   let translation = options.translation ?? "success";
-  const audio = silentWave();
+  const sourceDuration = options.duration ?? defaultDuration;
+  const audio = silentWave(sourceDuration);
   const expiresAt = () => new Date(Date.now() + 15 * 60_000).toISOString();
 
   await page.route("**/api/cloudinary/sign", async route => {
@@ -104,7 +117,7 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
         version: 1,
         resourceType: "video",
         format: "wav",
-        duration,
+        duration: sourceDuration,
         bytes: audio.length,
         deliveryType: "authenticated",
       },
@@ -124,6 +137,11 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
 
   await page.route("**/api/transcribe", async route => {
     calls.transcribe += 1;
+    const request = route.request().postDataJSON() as { chunkIndex: number };
+    calls.transcribeChunkIndices.push(request.chunkIndex);
+    if (request.chunkIndex === 0 && options.firstChunkDelayMs) {
+      await new Promise(resolve => setTimeout(resolve, options.firstChunkDelayMs));
+    }
     if (transcription === "network") {
       await route.abort("failed");
       return;
@@ -136,13 +154,27 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
       await json(route, { chunk: { index: "bad" }, segments: [{ timestamp: -4 }], totalChunks: -1 });
       return;
     }
+    const chunk = chunkPlan(sourceDuration)[request.chunkIndex];
+    if (!chunk) {
+      await json(route, { error: { code: "INVALID_CHUNK", message: "Chunk E2E không hợp lệ." } }, 400);
+      return;
+    }
+    const start = chunk.start + 0.2;
+    const end = Math.min(chunk.start + 1.3, chunk.end);
     await json(route, {
-      chunk: { id: "chunk-0-0-2000", index: 0, start: 0, end: duration },
-      segments: [{ id: segmentId, start: 0.2, end: 1.3, originalText: english, translatedText: "", status: "pending" }],
-      totalChunks: 1,
+      chunk,
+      segments: transcription === "silence" ? [] : [{
+        id: `${chunk.id}-segment-0-${Math.round(start * 1_000)}`,
+        start,
+        end,
+        originalText: english,
+        translatedText: "",
+        status: "pending",
+      }],
+      totalChunks: chunkPlan(sourceDuration).length,
       assetId: "e2e-asset-id",
       assetVersion: 1,
-      duration,
+      duration: sourceDuration,
     });
   });
 
@@ -174,17 +206,19 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
   };
 }
 
-async function uploadWave(page: Page, name = "lesson.wav") {
+async function uploadWave(page: Page, name = "lesson.wav", seconds = defaultDuration) {
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
   await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
     name,
     mimeType: "audio/wav",
-    buffer: silentWave(),
+    buffer: silentWave(seconds),
   });
   await expect(page.getByRole("button", { name: "Nghe audio", exact: true })).toBeVisible();
 }
 
 test("uploads, transcribes, translates, plays, exports and restores project history", async ({ page }, testInfo) => {
   const providers = await mockProviders(page);
+  const segmentId = "chunk-0-0-2000-segment-0-200";
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
 
@@ -234,20 +268,21 @@ test("uploads, transcribes, translates, plays, exports and restores project hist
 test("rejects empty and malformed audio without signing or uploading", async ({ page }) => {
   const providers = await mockProviders(page);
   await page.goto("/");
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
 
   await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
     name: "empty.wav",
     mimeType: "audio/wav",
     buffer: Buffer.alloc(0),
   });
-  await expect(page.getByRole("alert")).toContainText("rỗng");
+  await expect(page.locator("main").getByRole("alert")).toContainText("rỗng");
 
   await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
     name: "forged.wav",
     mimeType: "audio/wav",
     buffer: Buffer.from("not a wave file"),
   });
-  await expect(page.getByRole("alert")).toContainText("Nội dung file không phải audio hợp lệ");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Nội dung file không phải audio hợp lệ");
   expect(providers.calls.sign).toBe(0);
   expect(providers.calls.directUpload).toBe(0);
 });
@@ -255,6 +290,7 @@ test("rejects empty and malformed audio without signing or uploading", async ({ 
 test("keeps an interrupted upload recoverable and can verify it later", async ({ page }) => {
   const providers = await mockProviders(page, { uploadFails: true });
   await page.goto("/");
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
   await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
     name: "interrupted.wav",
     mimeType: "audio/wav",
@@ -262,7 +298,7 @@ test("keeps an interrupted upload recoverable and can verify it later", async ({
   });
   await expect(page.getByText("Upload chưa được xác minh.", { exact: false })).toBeVisible();
   await expect(page.getByText("Cần kiểm tra hoặc dọn file còn trên Cloudinary.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("alert")).toContainText("Upload bị gián đoạn");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Upload bị gián đoạn");
   expect(providers.calls.verify).toBe(0);
 
   providers.setUploadFails(false);
@@ -276,7 +312,7 @@ test("stops on transcription quota, resumes explicitly and rejects malformed pro
   await page.goto("/");
   await uploadWave(page);
   await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Hết quota E2E.");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Hết quota E2E.");
   expect(providers.calls.transcribe).toBe(1);
 
   providers.setTranscription("success");
@@ -290,14 +326,14 @@ test("does not retry malformed or quota-limited translation responses and keeps 
   await page.goto("/");
   await uploadWave(page);
   await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Kết quả nhận diện không hợp lệ");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Kết quả nhận diện không hợp lệ");
   expect(providers.calls.transcribe).toBe(1);
 
   providers.setTranscription("success");
   await page.getByRole("button", { name: "Thử nhận diện lại", exact: true }).click();
   await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Hết quota E2E.");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Hết quota E2E.");
   expect(providers.calls.translate).toBe(1);
   await expect(page.getByText(english, { exact: true })).toBeVisible();
   await expect(page.getByText(vietnamese, { exact: true })).toHaveCount(0);
@@ -312,4 +348,35 @@ test("removes uploaded asset only after the owner confirms deletion", async ({ p
   await expect(page.getByText("Đã xóa audio khỏi Cloudinary và trình duyệt.", { exact: true })).toBeVisible();
   expect(providers.calls.delete).toBe(1);
   await expect(page.getByText("Chưa có audio. Thêm một bài nghe để bắt đầu.", { exact: true })).toBeVisible();
+});
+
+test("completes a silent recording without inventing transcript or translation", async ({ page }) => {
+  const providers = await mockProviders(page, { transcription: "silence" });
+  await page.goto("/");
+  await uploadWave(page, "silent.wav");
+  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
+  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Không nhận được lời thoại trong audio này.", { exact: false })).toBeVisible();
+  await expect(page.getByText("0 đoạn lời thoại", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true })).toHaveCount(0);
+  expect(providers.calls.transcribe).toBe(1);
+  expect(providers.calls.translate).toBe(0);
+});
+
+test("pauses after one chunk, survives refresh and resumes only the unfinished chunk", async ({ page }) => {
+  const providers = await mockProviders(page, { duration: 30, firstChunkDelayMs: 750 });
+  await page.goto("/");
+  await uploadWave(page, "two-chunks.wav", 30);
+  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
+  await expect.poll(() => providers.calls.transcribe).toBe(1);
+  await expect(page.getByRole("button", { name: "Tạm dừng nhận diện", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tạm dừng nhận diện", exact: true }).click();
+  await expect(page.getByText("Tiến độ đã lưu: 1/2 đoạn.", { exact: true })).toBeVisible();
+  expect(providers.calls.transcribeChunkIndices).toEqual([0]);
+
+  await page.reload();
+  await expect(page.getByText("Tiến độ đã lưu: 1/2 đoạn.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tiếp tục nhận diện", exact: true }).click();
+  await expect(page.getByText("Đã nhận diện: 2/2 đoạn.", { exact: true })).toBeVisible();
+  expect(providers.calls.transcribeChunkIndices).toEqual([0, 1]);
 });

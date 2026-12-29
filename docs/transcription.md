@@ -1,6 +1,8 @@
 # Nhận diện lời thoại — Phase 3
 
-Website nhận diện lời thoại **tiếng Anh** bằng Cloudflare `@cf/openai/whisper-large-v3-turbo`. Dịch tiếng Việt được mô tả ở [Phase 4](./translation.md); export phụ đề thuộc phase sau. Audio gốc vẫn ở Cloudinary; transcript và tiến độ nằm trong browser hiện tại.
+Website nhận diện lời thoại **tiếng Anh** bằng Cloudflare `@cf/openai/whisper-large-v3-turbo`. Dịch tiếng Việt được mô tả ở [Phase 4](./translation.md); [xuất phụ đề và sao lưu](./history-export.md) đã có từ Phase 6. Audio gốc vẫn ở Cloudinary; transcript và tiến độ nằm trong browser hiện tại.
+
+Phase 7 thêm kiểm tra im lặng số: sau khi WAV/định dạng/thời lượng đã hợp lệ, nếu toàn bộ PCM data bằng 0, server trả chunk hoàn tất không có segment và không gọi Whisper. Đây không phải VAD/lọc nhiễu: chỉ một sample khác 0 cũng vẫn gửi model; audio nền yên tĩnh có thể còn sinh lời thoại sai và cần người nghe kiểm tra. Kiểm tra API thật đã thấy model trả chữ với file số 0, nên website không dựa vào model để xác định trường hợp này.
 
 ## Sử dụng
 

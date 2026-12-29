@@ -13,7 +13,7 @@ const asset: CloudinaryAudioAsset = {
   duration: 30, bytes: 2_000_000, deliveryType: "authenticated",
 };
 
-function makeWave(duration: number, sampleRate = 16_000, channels = 1): Uint8Array {
+function makeWave(duration: number, sampleRate = 16_000, channels = 1, firstSample = 1): Uint8Array {
   const blockAlign = channels * 2;
   const dataBytes = Math.floor(duration * sampleRate * blockAlign);
   const bytes = new Uint8Array(44 + dataBytes);
@@ -26,6 +26,7 @@ function makeWave(duration: number, sampleRate = 16_000, channels = 1): Uint8Arr
   view.setUint16(22, channels, true); view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * blockAlign, true); view.setUint16(32, blockAlign, true);
   view.setUint16(34, 16, true); write(36, "data"); view.setUint32(40, dataBytes, true);
+  if (dataBytes > 0) view.setInt16(44, firstSample, true);
   return bytes;
 }
 
@@ -154,11 +155,31 @@ test("caps declared and streamed CDN bytes before provider upload", async () => 
   assert.equal(declaredTooLarge.modelCalls, 0);
 });
 
-test("rejects transcript text without timestamps but accepts empty silence", async () => {
+test("skips Workers AI for digital silence after validating duration and WAV format", async () => {
+  const silence = harness({ wav: makeWave(3, 16_000, 1, 0) });
+  const result = await silence.service.transcribeAudioChunk(request());
+  assert.equal(silence.providerCalls, 1);
+  assert.equal(silence.modelCalls, 0);
+  assert.deepEqual(result, {
+    chunk: { id: "chunk-1-27000-30000", index: 1, start: 27, end: 30 },
+    segments: [],
+    totalChunks: 2,
+    assetId: "asset-123",
+    assetVersion: 7,
+    duration: 30,
+  });
+
+  const quietNonzeroAudio = harness({ wav: makeWave(3, 16_000, 1, 1) });
+  await quietNonzeroAudio.service.transcribeAudioChunk(request());
+  assert.equal(quietNonzeroAudio.modelCalls, 1);
+});
+
+test("rejects transcript text without timestamps but accepts an empty provider result", async () => {
   const missing = harness({ transcript: { text: "Spoken words.", segments: [] } });
   await assert.rejects(missing.service.transcribeAudioChunk(request()), hasCode("TRANSCRIPT_TIMESTAMPS_MISSING"));
   const outOfRange = harness({ transcript: { text: "Spoken words.", segments: [{ start: 30, end: 31, text: "Outside chunk." }] } });
   await assert.rejects(outOfRange.service.transcribeAudioChunk(request()), hasCode("TRANSCRIPT_TIMESTAMPS_MISSING"));
-  const silence = harness({ transcript: { text: "", segments: [] } });
-  assert.deepEqual((await silence.service.transcribeAudioChunk(request())).segments, []);
+  const empty = harness({ transcript: { text: "", segments: [] } });
+  assert.deepEqual((await empty.service.transcribeAudioChunk(request())).segments, []);
+  assert.equal(empty.modelCalls, 1);
 });

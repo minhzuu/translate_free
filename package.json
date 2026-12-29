@@ -14,7 +14,9 @@
     "setup:local": "node scripts/setup-local.mjs",
     "test:e2e": "playwright test",
     "check:client": "node scripts/check-client-secrets.mjs",
-    "check:release": "npm run check && npm run test:e2e && npm run check:client"
+    "check:release": "npm run check && npm run test:e2e && npm run check:client",
+    "check:usage": "node scripts/check-usage.mjs",
+    "check:deployment": "node scripts/check-deployment.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

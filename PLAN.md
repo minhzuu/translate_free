@@ -113,17 +113,19 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 **Điều kiện hoàn thành:** refresh không mất kết quả, mở lại audio từ Cloudinary và xuất phụ đề hợp lệ.
 
 ## Phase 7 — Testing, bảo mật và deploy Vercel
-- [ ] Unit test timestamp, offset, merge overlap, export SRT/VTT và validation.
-- [ ] Integration test upload, transcription, translation, retry, hết quota, xóa asset.
-- [ ] E2E test luồng upload → transcript → dịch → phát → export → mở lại lịch sử.
-- [ ] Kiểm tra file rỗng, sai định dạng, audio im lặng, nhiều người nói, file dài và mạng gián đoạn.
-- [ ] Kiểm tra quyền truy cập mọi endpoint, chống spam, SSRF, giới hạn payload, không log secret hay nội dung nhạy cảm.
+- [x] Unit test timestamp, offset, merge overlap, export SRT/VTT và validation.
+- [x] Integration test upload, transcription, translation, retry, hết quota, xóa asset.
+- [x] E2E test luồng upload → transcript → dịch → phát → export → mở lại lịch sử.
+- [x] Kiểm tra file rỗng, sai định dạng, audio im lặng, nhiều người nói, file dài và mạng gián đoạn.
+- [x] Kiểm tra quyền truy cập mọi endpoint, chống spam, SSRF, giới hạn payload, không log secret hay nội dung nhạy cảm.
 - [ ] Cấu hình GitHub và Vercel, environment variables, build/lint/typecheck.
 - [ ] Kiểm tra timeout và payload của Vercel theo gói thực tế; giới hạn từng request và không phụ thuộc background job sau khi response kết thúc.
 - [ ] Theo dõi quota Cloudinary (storage, bandwidth, transformations) và Cloudflare Workers AI; cấu hình cảnh báo/giới hạn chi phí nếu dịch vụ hỗ trợ.
-- [ ] Viết README hướng dẫn local setup, deploy, cấu hình và xử lý lỗi.
+- [x] Viết README hướng dẫn local setup, deploy, cấu hình và xử lý lỗi.
 
 **Điều kiện hoàn thành:** deploy thành công, luồng chính chạy trên production và không có secret phía client.
+
+**Trạng thái Phase 7:** phần code/kiểm thử production local đã qua `check:release`: 111 unit/integration test, 11 Chromium E2E, build và quét secret client. Đã có CI, `vercel.json`, ngân sách thời gian batch dịch, phát hiện PCM toàn 0 và lệnh kiểm tra deployment/usage. Các trường hợp audio được thử ở mức fixture có kiểm soát; chưa thử hội thoại tự nhiên nói chồng. Chủ dự án xác nhận chưa có repo GitHub/project Vercel; chưa có Redis production, quyền dashboard cảnh báo hoặc URL thật. Ba mục hạ tầng/quota ở trên còn mở; chưa coi Phase 7 hoàn tất. Xem [báo cáo kiểm thử](./docs/phase7-verification.md) và [hướng dẫn deploy](./docs/deployment.md).
 
 ## 4. API dự kiến
 

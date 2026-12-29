@@ -30,6 +30,8 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 
 Phase 1–6 đã hoàn tất cho bản local. Website hỗ trợ upload, nhận diện, dịch Anh–Việt, chỉnh sửa và luyện nghe với thanh phát cố định, tốc độ, lặp đoạn, highlight và tìm kiếm. Đã có lịch sử project, đổi tên, xuất SRT/VTT/TXT/JSON, copy transcript và sao lưu/khôi phục project bằng JSON. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
 
+Phase 7 đã bổ sung kiểm thử production/E2E, kiểm tra secret trong client, giới hạn thời gian batch dịch và bỏ qua Whisper khi PCM hoàn toàn bằng 0. **Chưa deploy**: chủ dự án chưa có repo GitHub/project Vercel; Redis production chưa được cấu hình. Xem [hướng dẫn deploy và vận hành](./docs/deployment.md) cùng [báo cáo Phase 7](./docs/phase7-verification.md).
+
 Xem [hướng dẫn lịch sử, xuất phụ đề và sao lưu](./docs/history-export.md) để phục hồi project giữa trình duyệt và phân biệt JSON transcript với bản sao lưu riêng có quyền quản lý audio.
 
 Xem [hướng dẫn luyện nghe](./docs/listening.md) về player, phím tắt, tự cuộn và lặp đoạn.
@@ -87,8 +89,13 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 | `npm run build` | Build production |
 | `npm start` | Chạy bản production sau khi build |
 | `npm run check` | Lint, typecheck, test và build |
+| `npm run test:e2e` | Test Chromium trên production server riêng ở cổng 3100; cần build và `npx playwright install chromium` |
+| `npm run check:client` | Quét tên và giá trị secret trong client bundle sau build; không in giá trị secret |
+| `npm run check:release` | `check` + E2E + quét client bundle |
+| `npm run check:usage` | Chỉ đọc usage Cloudinary, không gọi AI; quota tổng ngày Cloudflare vẫn cần xem dashboard |
+| `npm run check:deployment -- https://YOUR-SITE.vercel.app` | GET trang/health trên URL thật, kiểm tra header, không gọi provider |
 
-CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Browser được kiểm tra với Cloudinary/Whisper/M2M100 thật; xem ghi chú từng phase. Export chưa triển khai.
+CI cài Chromium, audit dependency và chạy `npm run check:release`, không cần provider credentials. Unit/integration và E2E dùng mock, không gọi provider. Browser/API thật đã được kiểm tra riêng ở các phase; xem báo cáo để phân biệt test tự động với kết quả API thật. Xuất phụ đề và sao lưu đã có từ Phase 6.
 
 ## Cấu trúc
 
@@ -98,6 +105,7 @@ src/
     api/health/         # Liveness; không gọi provider hoặc trả cấu hình
     api/cloudinary/     # Ký upload, xác minh, playback, xóa audio
     api/transcribe/     # Nhận diện từng chunk của asset đã xác minh
+    api/translate/      # Dịch từng nhóm segment của audio đã xác minh
   components/           # Theme và các component shadcn/ui
   hooks/                # Điều phối upload và trạng thái khôi phục
   lib/                  # Env, guard, capability, validation, IndexedDB
@@ -105,12 +113,14 @@ src/
     cloudinary/         # Cloudinary SDK server-only
     cloudflare/         # Workers AI REST transport server-only
     transcription/      # Lấy WAV chunk, xác minh định dạng và nhận diện
+    translation/        # Dịch tuần tự, giữ kết quả một phần và ngân sách thời gian
   types/                # AudioProject và Segment
+tests/e2e/              # Chromium, production server riêng và provider mock
 ```
 
 ## Git và triển khai
 
-Repo local đã được khởi tạo Git. Chưa cấu hình remote GitHub hoặc triển khai Vercel. Có thể import repo vào Vercel với preset Next.js, Node.js 24 và build command `npm run build`; nhập biến môi trường qua phần Settings của dự án khi tích hợp provider.
+Repo local đã được khởi tạo Git. Chưa cấu hình remote GitHub hoặc triển khai Vercel. Đã có `vercel.json`, cấu hình CI và hướng dẫn từng bước trong [deployment.md](./docs/deployment.md). Import repo vào Vercel với Node.js 24; nhập biến môi trường qua Settings, giữ Fluid compute và cấu hình Redis trước khi thử gọi provider.
 
 Website được mở công khai cho người quen, không yêu cầu tài khoản. Khi mở API xử lý audio trên Vercel, cấu hình bộ đếm dùng chung và kiểm tra quota tài khoản theo báo cáo provider; không dùng counter bộ nhớ local làm giới hạn production.
 

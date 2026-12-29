@@ -46,7 +46,7 @@ function invalidWave(message = "Không thể đọc đoạn audio đã chuẩn h
   throw new ApiError("AUDIO_CHUNK_INVALID", message, 422);
 }
 
-function parsePcmWave(bytes: Uint8Array, expectedDuration: number): void {
+function parsePcmWave(bytes: Uint8Array, expectedDuration: number): boolean {
   if (bytes.byteLength < 44 || bytes.byteLength > WAVE_MAX_BYTES) invalidWave();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const ascii = (offset: number, length: number) => String.fromCharCode(...bytes.subarray(offset, offset + length));
@@ -56,6 +56,7 @@ function parsePcmWave(bytes: Uint8Array, expectedDuration: number): void {
 
   let format: { encoding: number; channels: number; sampleRate: number; byteRate: number; blockAlign: number; bits: number } | null = null;
   let dataBytes = 0;
+  let silent = true;
   let offset = 12;
   while (offset + 8 <= riffEnd) {
     const chunkId = ascii(offset, 4);
@@ -74,7 +75,12 @@ function parsePcmWave(bytes: Uint8Array, expectedDuration: number): void {
         bits: view.getUint16(content + 14, true),
       };
     }
-    if (chunkId === "data") dataBytes += size;
+    if (chunkId === "data") {
+      dataBytes += size;
+      for (let sampleByte = content; sampleByte < end; sampleByte += 1) {
+        if (bytes[sampleByte] !== 0) { silent = false; break; }
+      }
+    }
     offset = end + size % 2;
   }
   if (offset !== riffEnd || !format || dataBytes < 1) invalidWave();
@@ -89,9 +95,10 @@ function parsePcmWave(bytes: Uint8Array, expectedDuration: number): void {
   if (actualDuration <= 0 || Math.abs(actualDuration - expectedDuration) > MAX_DURATION_DIFFERENCE_SECONDS) {
     invalidWave("Cloudinary không trả về đúng khoảng audio được yêu cầu.");
   }
+  return silent;
 }
 
-async function readBoundedWave(response: Response, expectedDuration: number): Promise<Uint8Array> {
+async function readBoundedWave(response: Response, expectedDuration: number): Promise<{ bytes: Uint8Array; silent: boolean }> {
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
     throw new ApiError("AUDIO_SOURCE_UNAVAILABLE", "Không thể tải đoạn audio từ Cloudinary.", 503);
@@ -135,8 +142,8 @@ async function readBoundedWave(response: Response, expectedDuration: number): Pr
     bytes.set(part, offset);
     offset += part.byteLength;
   }
-  parsePcmWave(bytes, expectedDuration);
-  return bytes;
+  const silent = parsePcmWave(bytes, expectedDuration);
+  return { bytes, silent };
 }
 
 function createSignedChunkUrl(
@@ -221,9 +228,19 @@ function makeService(overrides: Partial<Dependencies> = {}) {
       );
     }
 
-    const bytes = await readBoundedWave(response, expectedDuration);
+    const wave = await readBoundedWave(response, expectedDuration);
+    if (wave.silent) {
+      return {
+        chunk,
+        segments: [],
+        totalChunks: chunks.length,
+        assetId: asset.assetId,
+        assetVersion: asset.version,
+        duration: asset.duration,
+      };
+    }
     const result = await dependencies.runWorkersAi("transcription", {
-      audio: Buffer.from(bytes).toString("base64"),
+      audio: Buffer.from(wave.bytes).toString("base64"),
       task: "transcribe",
       language: input.language,
     });
