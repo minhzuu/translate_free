@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Square, SquareCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranscription } from "@/hooks/use-transcription";
 import { useTranslation } from "@/hooks/use-translation";
@@ -22,6 +23,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const translation = useTranslation(record, state.checkpoint, state.segments, state.updateSegments, onActivity);
   const [showVietnamese, setShowVietnamese] = useState(false);
   const [copyMessage, setCopyMessage] = useState("");
+  const [copiedText, setCopiedText] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const expires = useRef(0);
@@ -34,6 +36,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const autoStarted = useRef(false);
   const startRef = useRef(state.start);
   const text = transcriptText(state.segments);
+  const copied = copiedText === text && copyMessage === "Đã copy transcript.";
   const activeId = time === null ? undefined : activeSegment(state.segments, time)?.id;
   const completed = state.checkpoint?.completedChunks.length ?? 0;
   const total = state.checkpoint?.chunks.length ?? 0;
@@ -127,10 +130,13 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   }, [disabled, state.checkpoint, state.ready]);
 
   async function copyTranscript() {
+    setCopyMessage("");
     try {
       await navigator.clipboard.writeText(text);
+      setCopiedText(text);
       setCopyMessage("Đã copy transcript.");
     } catch {
+      setCopiedText(null);
       setCopyMessage("Không thể copy transcript. Hãy kiểm tra quyền clipboard của trình duyệt.");
     }
   }
@@ -156,10 +162,14 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
               {startLabel}
             </Button>
           ) : null}
-          <Button variant="secondary" disabled={disabled || state.running || !text} onClick={() => void copyTranscript()}>
+          <Button variant="outline" title={copied ? "Đã copy transcript" : "Copy transcript"} className={copied ? "border-teal-600/50 bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300" : ""} disabled={disabled || state.running || !text} onClick={() => void copyTranscript()}>
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
             Copy transcript
           </Button>
-          <Button variant={showVietnamese ? "secondary" : "outline"} aria-pressed={showVietnamese} disabled={disabled || !finished || !state.segments.length} onClick={toggleVietnamese}>Tiếng Việt</Button>
+          <Button variant="outline" className={showVietnamese ? "border-teal-600/50 bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300" : ""} title={showVietnamese ? "Tiếng Việt đang bật" : "Tiếng Việt đang tắt"} aria-pressed={showVietnamese} disabled={disabled || !finished || !state.segments.length} onClick={toggleVietnamese}>
+            {showVietnamese ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
+            Tiếng Việt
+          </Button>
           <Button disabled={disabled || state.running || translation.running} onClick={onDone}>Xong</Button>
         </div>
       </div>
@@ -209,7 +219,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
       {finished && state.segments.length === 0 && <p className="text-sm text-muted-foreground">
         Không nhận được lời thoại trong audio này.
       </p>}
-      {copyMessage && <p role={copyMessage.startsWith("Không thể") ? "alert" : "status"} aria-live="polite" className="text-sm text-muted-foreground">
+      {copyMessage && (copied || copyMessage !== "Đã copy transcript.") && <p role={copyMessage.startsWith("Không thể") ? "alert" : "status"} aria-live="polite" className="text-sm text-muted-foreground">
         {copyMessage}
       </p>}
     </section>
