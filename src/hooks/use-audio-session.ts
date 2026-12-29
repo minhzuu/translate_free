@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { validateAudioFile, AudioFileValidationError } from "@/lib/audio-file";
 import { signAudioUpload, uploadAudioDirect, verifyAudio, UploadRequestError } from "@/lib/cloudinary-client";
-import { ACTIVE_AUDIO_SESSION_KEY, finishActiveAudio, loadActiveAudio, markActiveAudio, markRemoteAudioDeleted, deferActiveAudioCleanup, pendingAudioCleanups, retryPendingAudioCleanups } from "@/lib/audio-session";
+import { ACTIVE_AUDIO_SESSION_KEY, finishActiveAudio, loadActiveAudio, markActiveAudio, markRemoteAudioDeleted, deferActiveAudioCleanup, pendingAudioCleanups, retryPendingAudioCleanups, acknowledgeManualAudioCleanup } from "@/lib/audio-session";
 import { saveUpload, removeUpload } from "@/lib/upload-storage";
 import type { UploadRecord } from "@/types/upload";
 
@@ -133,5 +133,13 @@ export function useAudioSession() {
     });
   }
 
-  return { record, ready, remoteDeleted, phase, progress, error, notice, pendingCleanup, upload, recover, finish, retryCleanup, reportError: setError };
+  async function confirmManualCleanup() {
+    await run("cleaning", async () => {
+      await acknowledgeManualAudioCleanup();
+      setPendingCleanup(pendingAudioCleanups().length > 0);
+      setNotice("Đã xóa bản ghi chờ dọn trong trình duyệt theo xác nhận của bạn.");
+    });
+  }
+
+  return { record, ready, remoteDeleted, phase, progress, error, notice, pendingCleanup, upload, recover, finish, retryCleanup, confirmManualCleanup, reportError: setError };
 }

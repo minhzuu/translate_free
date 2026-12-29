@@ -68,8 +68,10 @@ export function AudioUploadWorkspace() {
     {state.error && <p role="alert" className="mt-4 rounded border border-destructive/30 p-3 text-sm leading-6 text-destructive">{state.error}</p>}
     {state.notice && <p role="status" className="mt-4 text-sm leading-6 text-muted-foreground">{state.notice}</p>}
     {state.pendingCleanup && <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-      <span>Còn audio tạm từ phiên trước cần dọn.</span>
+      <span>Còn bản ghi chờ dọn từ phiên trước.</span>
       <Button variant="outline" size="sm" disabled={busy || processing} onClick={() => void state.retryCleanup()}>Thử dọn audio cũ</Button>
+      <Button variant="ghost" size="sm" disabled={busy || processing} onClick={() => void state.confirmManualCleanup()}>Đã xóa trên Cloudinary</Button>
+      <p className="w-full">Nếu đã xóa các audio cũ thủ công trên Cloudinary, bấm “Đã xóa trên Cloudinary” để bỏ thông báo chờ dọn.</p>
     </div>}
   </section>;
 }

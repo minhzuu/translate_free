@@ -87,3 +87,13 @@ export async function retryPendingAudioCleanups() {
     savePendingCleanups(pendingAudioCleanups().filter(id => id !== publicId));
   }
 }
+
+/** The owner explicitly confirms deleting queued audio in Cloudinary; forget local receipts only. */
+export async function acknowledgeManualAudioCleanup() {
+  for (const publicId of pendingAudioCleanups()) {
+    if (marker()?.publicId === publicId) continue;
+    await removeTranscription(publicId);
+    await removeUpload(publicId);
+    savePendingCleanups(pendingAudioCleanups().filter(id => id !== publicId));
+  }
+}

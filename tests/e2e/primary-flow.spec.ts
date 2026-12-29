@@ -520,6 +520,34 @@ test("Tạo mới closes the session when Cloudinary is unsettled and retries qu
   await expect(activeTranscript(page)).toContainText(english);
 });
 
+test("acknowledges a manual Cloudinary deletion without calling the provider or clearing the new session", async ({ page }) => {
+  const providers = await mockProviders(page, { deleteFails: true, deleteFailureStatus: 409, deleteFailureCode: "UPLOAD_NOT_SETTLED" });
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+  await page.getByRole("button", { name: "Tạo mới", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toBeVisible();
+  await expect.poll(() => providers.calls.delete).toBe(1);
+
+  await uploadWave(page, "new.wav");
+  await waitForDefaultTranscription(page, providers.calls, 2);
+  const secondPublicId = "audio-translator/00000002-1111-4111-8111-111111111111";
+  await page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), pendingAudioCleanupsKey)).toBeNull();
+  await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(1);
+  await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(1);
+  await expectActiveSession(page, secondPublicId);
+  expect(providers.calls.delete).toBe(1);
+
+  await page.reload();
+  await expect(activeTranscript(page)).toContainText(english);
+  await expectActiveSession(page, secondPublicId);
+  await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  expect(providers.calls.delete).toBe(1);
+});
+
 test("toggles Vietnamese inside the timed segment and keeps cached translations out of the clipboard", async ({ page }) => {
   const providers = await mockProviders(page);
   await page.goto("/");

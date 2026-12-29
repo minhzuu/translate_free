@@ -50,6 +50,8 @@ Hàng đợi tồn tại sau refresh. Retry chỉ tác động các public ID đ
 
 Lỗi `UPLOAD_NOT_SETTLED` có thể xảy ra khi provider không tìm thấy asset nhưng chữ ký upload còn thời hạn: upload cũ vẫn có thể hoàn tất muộn, nên server chưa xác nhận file đã được dọn. Tạo mới không bỏ qua kiểm tra đó; nó giữ riêng quyền dọn, cho làm bài mới và thử xóa lại sau. Nút này không tuyên bố audio đã xóa khi provider chưa xác nhận.
 
+Nếu chủ website đã xóa các audio cũ thủ công trên Cloudinary, bấm **Đã xóa trên Cloudinary**. Thao tác này chỉ bỏ bản ghi/quyền quản lý của các audio trong hàng đợi local, không gọi provider, không đụng đến phiên đang mở. Thông báo lỗi chờ dọn được xóa và không xuất hiện lại sau refresh. Chỉ dùng nút khi đã thực sự xóa các file cũ; nó dựa trên xác nhận của người dùng, không phải kiểm chứng xóa tự động từ provider.
+
 ## Đóng tab hoặc refresh
 
 Đóng tab không bảo đảm hoàn tất request xóa trên server, nên website không dựa vào `beforeunload` để dọn audio. Muốn kết thúc và dọn phiên, dùng **Xong**. Nếu rời trang trước đó, mở lại cùng origin/browser để tiếp tục phiên chưa xong rồi dọn.
