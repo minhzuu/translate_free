@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranscription } from "@/hooks/use-transcription";
-import { timedTranscriptText, transcriptText } from "@/lib/transcript-text";
+import { transcriptText } from "@/lib/transcript-text";
+import { activeSegment, clampSeek } from "@/lib/listening";
+import { refreshAudioPlayback } from "@/lib/cloudinary-client";
 import type { UploadRecord } from "@/types/upload";
 
 interface SimpleTranscriptionPanelProps {
@@ -16,14 +18,82 @@ interface SimpleTranscriptionPanelProps {
 export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone }: SimpleTranscriptionPanelProps) {
   const state = useTranscription(record, onActivity);
   const [copyMessage, setCopyMessage] = useState("");
+  const audio = useRef<HTMLAudioElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const expires = useRef(0);
+  const loadingPlayback = useRef(false);
+  const playbackGeneration = useRef(0);
+  const [playbackLoading, setPlaybackLoading] = useState(false);
+  const [playbackError, setPlaybackError] = useState("");
+  const [time, setTime] = useState<number | null>(null);
+  const [autoScroll, setAutoScroll] = useState(true);
   const autoStarted = useRef(false);
   const startRef = useRef(state.start);
   const text = transcriptText(state.segments);
-  const displayText = timedTranscriptText(state.segments);
+  const activeId = time === null ? undefined : activeSegment(state.segments, time)?.id;
   const completed = state.checkpoint?.completedChunks.length ?? 0;
   const total = state.checkpoint?.chunks.length ?? 0;
   const finished = state.checkpoint?.status === "completed";
   const failed = Boolean(state.error || state.checkpoint?.status === "error");
+
+  useEffect(() => {
+    if (!autoScroll || !activeId || !list.current) return;
+    const item = Array.from(list.current.children).find(child => child.getAttribute("data-segment-id") === activeId) as HTMLElement | undefined;
+    if (item) list.current.scrollTo({ top: Math.max(0, item.offsetTop - list.current.clientHeight / 3), behavior: "smooth" });
+  }, [activeId, autoScroll]);
+
+  useEffect(() => {
+    const element = audio.current;
+    const invalidate = () => { playbackGeneration.current++; };
+    return () => {
+      invalidate();
+      if (element) {
+        element.onloadedmetadata = null; element.onerror = null;
+        element.pause(); element.removeAttribute("src"); element.load();
+      }
+    };
+  }, []);
+
+  async function playFrom(offset: number) {
+    const element = audio.current;
+    if (!element || disabled || loadingPlayback.current) return;
+    const target = clampSeek(offset, record.asset?.duration ?? 0);
+    if (element.src && expires.current > Date.now()) {
+      element.currentTime = target; setTime(target);
+      void element.play().catch(error => {
+        if (audio.current === element && error?.name !== "AbortError") setPlaybackError("Bấm nút phát trên thanh audio để nghe.");
+      });
+      return;
+    }
+    loadingPlayback.current = true; setPlaybackLoading(true); setPlaybackError("");
+    const generation = ++playbackGeneration.current;
+    element.pause();
+    try {
+      const playback = await refreshAudioPlayback(record);
+      if (generation !== playbackGeneration.current || audio.current !== element) return;
+      expires.current = Date.parse(playback.expiresAt);
+      element.onerror = () => {
+        if (generation !== playbackGeneration.current || audio.current !== element || !element.error) return;
+        expires.current = 0; loadingPlayback.current = false; setPlaybackLoading(false);
+        setPlaybackError("Audio không phát được. Bấm Nghe audio để làm mới link.");
+      };
+      element.onloadedmetadata = () => {
+        if (generation !== playbackGeneration.current) return;
+        element.currentTime = target; setTime(target);
+        loadingPlayback.current = false; setPlaybackLoading(false);
+        void element.play().catch(error => {
+          if (generation === playbackGeneration.current && error?.name !== "AbortError") setPlaybackError("Bấm nút phát trên thanh audio để nghe.");
+        });
+      };
+      element.src = playback.url;
+      element.load();
+    } catch {
+      if (generation === playbackGeneration.current) {
+        loadingPlayback.current = false; setPlaybackLoading(false);
+        setPlaybackError("Không mở được audio. Bấm Nghe audio để thử lại.");
+      }
+    }
+  }
 
   useEffect(() => {
     startRef.current = state.start;
@@ -93,14 +163,24 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
         {state.error || state.checkpoint?.error || "Chưa tạo xong transcript. Hãy thử lại."}
       </p>}
 
-      <textarea
-        aria-label="Transcript"
-        readOnly
-        value={displayText}
-        placeholder="Transcript sẽ xuất hiện ở đây…"
-        rows={Math.max(5, Math.min(14, displayText.split("\n").length + 2))}
-        className="w-full resize-y rounded-lg border border-border bg-background p-3 text-base leading-7 text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      />
+      <div className="space-y-3 rounded-lg border p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="outline" disabled={disabled || playbackLoading} onClick={() => void playFrom(audio.current?.ended ? 0 : time ?? 0)}>{playbackLoading ? "Đang mở audio…" : "Nghe audio"}</Button>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={autoScroll} onChange={event => setAutoScroll(event.target.checked)} />Tự cuộn theo audio</label>
+        </div>
+        <audio ref={audio} controls preload="metadata" aria-label="Nghe lại audio" className="w-full" onPlay={() => setPlaybackError("")} onTimeUpdate={event => setTime(event.currentTarget.currentTime)} onSeeked={event => setTime(event.currentTarget.currentTime)} />
+        {playbackError && <p role="alert" className="text-xs text-destructive">{playbackError}</p>}
+      </div>
+      <div role="region" aria-label="Transcript" tabIndex={0} className="rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <ol ref={list} aria-label="Các đoạn transcript" className="relative max-h-[60dvh] min-h-48 overflow-y-auto p-3">
+          {state.segments.map(segment => <li key={segment.id} data-segment-id={segment.id} aria-current={activeId === segment.id ? "true" : undefined}
+            className={`flex gap-3 border-l-2 px-3 py-3 leading-7 ${activeId === segment.id ? "border-teal-600 bg-teal-50 dark:bg-teal-950/40" : "border-transparent"}`}>
+            <button type="button" aria-label={`Nghe từ ${formatTime(segment.start)}`} disabled={disabled || playbackLoading} onClick={() => void playFrom(segment.start)} className="mt-1 shrink-0 self-start rounded text-left font-mono text-xs leading-5 text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-teal-400"><span className="block underline underline-offset-4">{formatTime(segment.start)}</span><span className="block text-[10px] text-muted-foreground">→ {formatTime(segment.end)}</span></button>
+            <p className="min-w-0 whitespace-pre-wrap break-words text-base">{segment.originalText}</p>
+          </li>)}
+          {state.segments.length === 0 && <li className="p-3 text-sm text-muted-foreground">Transcript sẽ xuất hiện ở đây…</li>}
+        </ol>
+      </div>
 
       {finished && state.segments.length === 0 && <p className="text-sm text-muted-foreground">
         Không nhận được lời thoại trong audio này.
@@ -111,4 +191,9 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
       <p className="text-xs leading-5 text-muted-foreground">Sau khi copy, bấm Xong để xóa audio tạm và dọn transcript của phiên này.</p>
     </section>
   );
+}
+
+function formatTime(seconds: number) {
+  const ms = Math.round(seconds * 1_000);
+  return `${String(Math.floor(ms / 60_000)).padStart(2, "0")}:${String(Math.floor(ms / 1_000) % 60).padStart(2, "0")}.${String(ms % 1_000).padStart(3, "0")}`;
 }

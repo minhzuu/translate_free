@@ -1,6 +1,6 @@
 # Một audio → transcript → copy → Xong
 
-Giao diện hiện tại chỉ xử lý một audio tại một thời điểm. Sau khi tải và xác minh thành công, nhận diện tiếng Anh bắt đầu tự động. Không tự dịch, phát audio, xuất file hoặc tạo thư viện project.
+Giao diện hiện tại chỉ xử lý một audio tại một thời điểm. Sau khi tải và xác minh thành công, transcript tiếng Anh bắt đầu được tạo tự động. Có thể nghe lại audio và đọc đồng bộ; không tự dịch, xuất file hoặc tạo thư viện project.
 
 Transcript trên màn hình hiển thị khoảng thời gian của từng đoạn, ví dụ `[00:02.500 → 00:03.500]`. Nút Copy chỉ lấy lời thoại, không lấy các mốc này. Các nhãn thao tác dùng **Đang xử lý**, **Hoàn tất**, **Tạm dừng** và **Tiếp tục**.
 
@@ -8,7 +8,15 @@ Transcript trên màn hình hiển thị khoảng thời gian của từng đo�
 
 Transcript được ghép từ `originalText` theo thứ tự segment, bỏ câu rỗng, ngăn các đoạn bằng dòng trống. Không chèn timestamp, ID, trạng thái hoặc tiếng Việt. Nếu câu nói có giờ như “Meet me at 09:30”, nội dung đó vẫn được giữ nguyên: chỉ loại metadata thời gian, không sửa lời thoại.
 
-Textarea chỉ đọc vẫn cho phép chọn/copy thủ công nếu browser chặn Clipboard API. Copy tự động cần HTTPS/localhost và quyền clipboard. Có thể copy phần đã có sau khi tạm dừng hoặc khi lỗi; trong lúc đang nhận diện, chờ hoàn tất hoặc tạm dừng trước.
+Vùng transcript vẫn cho phép chọn/copy thủ công nếu browser chặn Clipboard API, nhưng chọn thủ công có thể bao gồm timestamp. Nút **Copy transcript** luôn chỉ lấy lời thoại, cần HTTPS/localhost và quyền clipboard. Có thể copy phần đã có sau khi tạm dừng hoặc khi lỗi; trong lúc đang xử lý, chờ hoàn tất hoặc tạm dừng trước.
+
+## Nghe lại và đồng bộ
+
+Bấm **Nghe audio** để lấy link phát có thời hạn và bắt đầu nghe. Dùng thanh audio để play/pause, tua và chỉnh âm lượng; bấm timestamp của một đoạn để nghe từ đầu đoạn đó. Không gọi lại AI khi nghe.
+
+Đoạn có `start <= currentTime < end` được tô sáng, khoảng trống giữa hai đoạn không tô sáng đoạn giả. Transcript tự cuộn trong vùng đọc theo đoạn đang phát; bỏ chọn **Tự cuộn theo audio** nếu muốn tự đọc ở vị trí khác. Việc cập nhật theo sự kiện HTML Audio của trình duyệt, không đồng bộ chính xác đến từng sample.
+
+Link nghe được lấy khi người dùng bấm nghe, không tự gọi provider khi mở trang. Bấm timestamp tiếp theo dùng lại link còn hạn; nếu link hết hạn hoặc audio lỗi, bấm Nghe audio để làm mới. Xong thành công sẽ đóng player và dọn phiên; lỗi dọn phiên vẫn giữ transcript để thử lại.
 
 ## Dữ liệu tạm và reset
 

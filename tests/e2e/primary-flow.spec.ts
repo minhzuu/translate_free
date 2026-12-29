@@ -17,6 +17,7 @@ interface E2eOptions {
   deleteFails?: boolean;
   duration?: number;
   firstChunkDelayMs?: number;
+  segmentsPerChunk?: number;
 }
 
 interface Calls {
@@ -165,18 +166,21 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
       await json(route, { error: { code: "INVALID_CHUNK", message: "Chunk E2E không hợp lệ." } }, 400);
       return;
     }
-    const start = chunk.start + 0.2;
-    const end = Math.min(chunk.start + 1.3, chunk.end);
+    const segmentCount = Math.min(options.segmentsPerChunk ?? 1, Math.ceil(chunk.end - chunk.start));
     await json(route, {
       chunk,
-      segments: transcription === "silence" ? [] : [{
-        id: `${chunk.id}-segment-0-${Math.round(start * 1_000)}`,
-        start,
-        end,
-        originalText: request.chunkIndex === 1 ? secondEnglish : english,
-        translatedText: "",
-        status: "pending",
-      }],
+      segments: transcription === "silence" ? [] : Array.from({ length: segmentCount }, (_, segmentIndex) => {
+        const start = chunk.start + 0.2 + segmentIndex * 1;
+        const end = Math.min(start + 0.6, chunk.end);
+        return {
+          id: `${chunk.id}-segment-${segmentIndex}-${Math.round(start * 1_000)}`,
+          start,
+          end,
+          originalText: request.chunkIndex === 1 ? secondEnglish : segmentCount === 1 ? english : `Test sentence ${segmentIndex + 1}.`,
+          translatedText: "",
+          status: "pending",
+        };
+      }),
       totalChunks: chunkPlan(sourceDuration).length,
       assetId: "e2e-asset-id",
       assetVersion: 1,
@@ -190,7 +194,41 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
   });
 
   await page.route("https://res.cloudinary.com/e2e/**", async route => {
-    await route.fulfill({ status: 200, contentType: "audio/wav", body: audio });
+    const range = route.request().headers().range;
+    if (range) {
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range);
+      if (!match) {
+        await route.fulfill({ status: 416, headers: { "Content-Range": `bytes */${audio.length}` } });
+        return;
+      }
+      const start = Number(match[1]);
+      const end = Math.min(match[2] ? Number(match[2]) : audio.length - 1, audio.length - 1);
+      if (start >= audio.length || start > end) {
+        await route.fulfill({ status: 416, headers: { "Content-Range": `bytes */${audio.length}` } });
+        return;
+      }
+      const body = audio.subarray(start, end + 1);
+      await route.fulfill({
+        status: 206,
+        headers: {
+          "Accept-Ranges": "bytes",
+          "Content-Range": `bytes ${start}-${end}/${audio.length}`,
+          "Content-Length": String(body.length),
+          "Content-Type": "audio/wav",
+        },
+        body,
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: {
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(audio.length),
+        "Content-Type": "audio/wav",
+      },
+      body: audio,
+    });
   });
 
   return {
@@ -243,11 +281,30 @@ async function expectLocalSessionData(page: Page, expectedCount: number) {
   await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(expectedCount);
 }
 
-async function waitForDefaultTranscription(page: Page, calls: Calls) {
-  await expect.poll(() => calls.transcribe).toBe(1);
+async function waitForDefaultTranscription(page: Page, calls: Calls, expectedCalls = 1) {
+  await expect.poll(() => calls.transcribe).toBe(expectedCalls);
   await expect(page.getByText("Hoàn tất: 1/1 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]
-${english}`);
+  const transcript = page.getByRole("region", { name: "Transcript", exact: true });
+  await expect(transcript).toContainText(english);
+  await expect(transcript.getByRole("list", { name: "Các đoạn transcript", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeVisible();
+}
+
+function activeTranscript(page: Page) {
+  return page.getByRole("region", { name: "Transcript", exact: true });
+}
+
+function transcriptItems(page: Page) {
+  return page.locator('ol[aria-label="Các đoạn transcript"] li[data-segment-id]');
+}
+
+async function seekAudio(audio: ReturnType<Page["locator"]>, target: number) {
+  await audio.evaluate((element, time) => new Promise<void>(resolve => {
+    const player = element as HTMLAudioElement;
+    player.addEventListener("seeked", () => resolve(), { once: true });
+    player.currentTime = time;
+  }), target);
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime)).toBeCloseTo(target, 1);
 }
 
 test("shows only the audio input and transcript workspace", async ({ page }) => {
@@ -286,11 +343,16 @@ test("automatically transcribes, copies plain text, and Xong clears the current 
   await expectActiveSession(page);
   await expectLocalSessionData(page, 1);
 
-  const transcript = page.getByRole("textbox", { name: "Transcript", exact: true });
-  await expect(transcript).toHaveAttribute("readonly", "");
+  const transcript = activeTranscript(page);
+  await expect(transcript).toBeVisible();
+  await expect(transcript).toContainText("00:00.200");
+  await expect(transcript).toContainText(english);
   await expect(page.getByRole("button", { name: "Nhận diện lời thoại", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true })).toHaveCount(0);
-  await expect(page.locator("audio")).toHaveCount(0);
+  const audio = page.locator('audio[aria-label="Nghe lại audio"]');
+  await expect(audio).toHaveCount(1);
+  await expect(audio).not.toHaveAttribute("src", /.+/);
+  await expect(page.getByRole("checkbox", { name: "Tự cuộn theo audio" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Khôi phục JSON", exact: true })).toHaveCount(0);
@@ -321,6 +383,77 @@ test("automatically transcribes, copies plain text, and Xong clears the current 
   expect(providers.calls.playback).toBe(0);
 });
 
+test("plays audio on demand, follows the active transcript segment, and reuses the playback URL", async ({ page }) => {
+  const providers = await mockProviders(page);
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+
+  const audio = page.locator('audio[aria-label="Nghe lại audio"]');
+  const segment = transcriptItems(page).first();
+  await expect(audio).not.toHaveAttribute("src", /.+/);
+  await page.getByRole("button", { name: "Nghe audio", exact: true }).click();
+  await expect.poll(() => providers.calls.playback).toBe(1);
+  await expect(audio).toHaveAttribute("src", playbackUrl);
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
+  await expect.poll(() => audio.evaluate(element => !(element as HTMLAudioElement).paused)).toBe(true);
+  await expect(segment).toHaveAttribute("aria-current", "true");
+
+  await audio.evaluate(element => (element as HTMLAudioElement).pause());
+  await page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true }).click();
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime)).toBeGreaterThanOrEqual(0.2);
+  await expect.poll(() => audio.evaluate(element => !(element as HTMLAudioElement).paused)).toBe(true);
+  await expect(segment).toHaveAttribute("aria-current", "true");
+  expect(providers.calls.playback).toBe(1);
+
+  await audio.evaluate(element => {
+    (window as Window & { __e2eAudio?: HTMLAudioElement }).__e2eAudio = element as HTMLAudioElement;
+  });
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect.poll(() => providers.calls.delete).toBe(1);
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    const player = (window as Window & { __e2eAudio?: HTMLAudioElement }).__e2eAudio;
+    return { paused: player?.paused, src: player?.getAttribute("src") ?? null };
+  })).toEqual({ paused: true, src: null });
+  expect(providers.calls.playback).toBe(1);
+});
+
+test("tracks the current segment, clears highlights in gaps, and respects the auto-scroll setting", async ({ page }) => {
+  const providers = await mockProviders(page, { duration: 10, segmentsPerChunk: 10 });
+  await page.goto("/");
+  await uploadWave(page, "many-segments.wav", 10);
+  await expect.poll(() => providers.calls.transcribe).toBe(1);
+  await expect(page.getByText("Hoàn tất: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await expect(transcriptItems(page)).toHaveCount(10);
+
+  const audio = page.locator('audio[aria-label="Nghe lại audio"]');
+  const list = page.locator('ol[aria-label="Các đoạn transcript"]');
+  await page.getByRole("button", { name: "Nghe audio", exact: true }).click();
+  await expect.poll(() => providers.calls.playback).toBe(1);
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).readyState)).toBeGreaterThanOrEqual(1);
+  await audio.evaluate(element => (element as HTMLAudioElement).pause());
+
+  await seekAudio(audio, 5.5);
+  const currentItems = page.locator('li[data-segment-id][aria-current="true"]');
+  await expect(currentItems).toHaveCount(1);
+  await expect(currentItems.first()).toContainText("Test sentence 6.");
+  await expect.poll(() => list.evaluate(element => (element as HTMLOListElement).scrollTop)).toBeGreaterThan(0);
+
+  await seekAudio(audio, 5.95);
+  await expect(currentItems).toHaveCount(0);
+
+  await page.getByRole("checkbox", { name: "Tự cuộn theo audio" }).uncheck();
+  await page.waitForTimeout(350);
+  await list.evaluate(element => { (element as HTMLOListElement).scrollTop = 0; });
+  await expect.poll(() => list.evaluate(element => (element as HTMLOListElement).scrollTop)).toBe(0);
+  await seekAudio(audio, 8.5);
+  await expect(currentItems).toHaveCount(1);
+  await expect(currentItems.first()).toContainText("Test sentence 9.");
+  await expect.poll(() => list.evaluate(element => (element as HTMLOListElement).scrollTop)).toBe(0);
+  expect(providers.calls.playback).toBe(1);
+});
+
 test("keeps the transcript and local recovery data when Cloudinary cleanup fails, then retries Xong", async ({ page }) => {
   const providers = await mockProviders(page, { deleteFails: true });
   await page.goto("/");
@@ -329,8 +462,8 @@ test("keeps the transcript and local recovery data when Cloudinary cleanup fails
 
   await page.getByRole("button", { name: "Xong", exact: true }).click();
   await expect(page.locator("main").getByRole("alert")).toContainText("E2E delete temporarily failed.");
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]
-${english}`);
+  await expect(activeTranscript(page)).toContainText(english);
+  await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeVisible();
   await expectActiveSession(page);
   await expectLocalSessionData(page, 1);
@@ -463,7 +596,7 @@ test("does not automatically retry a quota failure after reload; manual Thử l�
 
   providers.setTranscription("success");
   await page.getByRole("button", { name: "Thử lại", exact: true }).click();
-  await waitForDefaultTranscription(page, providers.calls);
+  await waitForDefaultTranscription(page, providers.calls, 2);
   expect(providers.calls.transcribe).toBe(2);
 });
 
@@ -476,8 +609,8 @@ test("pauses after one chunk, survives reload, and resumes only the unfinished c
   await expect(page.getByRole("button", { name: "Tạm dừng", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tạm dừng", exact: true }).click();
   await expect(page.getByText("Đã lưu tiến độ: 1/2 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]
-${english}`);
+  await expect(activeTranscript(page)).toContainText(english);
+  await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeVisible();
   expect(providers.calls.transcribeChunkIndices).toEqual([0]);
 
   await page.reload();
@@ -487,7 +620,10 @@ ${english}`);
 
   await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
   await expect(page.getByText("Hoàn tất: 2/2 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`[00:00.200 → 00:01.300]\n${english}\n\n[00:27.200 → 00:28.300]\n${secondEnglish}`);
+  await expect(activeTranscript(page)).toContainText(english);
+  await expect(activeTranscript(page)).toContainText(secondEnglish);
+  await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nghe từ 00:27.200", exact: true })).toBeVisible();
   expect(providers.calls.transcribeChunkIndices).toEqual([0, 1]);
 });
 
@@ -499,7 +635,9 @@ test("completes silent audio with an empty transcript and clears it with Xong", 
   await expect.poll(() => providers.calls.transcribe).toBe(1);
   await expect(page.getByText("Hoàn tất: 1/1 đoạn.", { exact: true })).toBeVisible();
   await expect(page.getByText("Không nhận được lời thoại trong audio này.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expect(activeTranscript(page)).toBeVisible();
+  await expect(transcriptItems(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Nghe từ/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy transcript", exact: true })).toBeDisabled();
   expect(providers.calls.translate).toBe(0);
 
@@ -518,7 +656,8 @@ test("shows an explicit retry for malformed provider output without discarding t
   await expect.poll(() => providers.calls.transcribe).toBe(1);
   await expect(page.locator("main").getByRole("alert")).toContainText("Kết quả transcript không hợp lệ");
   await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expect(activeTranscript(page)).toBeVisible();
+  await expect(transcriptItems(page)).toHaveCount(0);
   await expectActiveSession(page);
   await expectLocalSessionData(page, 1);
   expect(providers.calls.transcribe).toBe(1);
