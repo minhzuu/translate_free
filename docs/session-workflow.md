@@ -1,6 +1,6 @@
 # Một audio → transcript → copy → Xong
 
-Giao diện hiện tại chỉ xử lý một audio tại một thời điểm. Sau khi tải và xác minh thành công, transcript tiếng Anh bắt đầu được tạo tự động. Có thể nghe lại audio và đọc đồng bộ; không tự dịch, xuất file hoặc tạo thư viện project.
+Giao diện hiện tại chỉ xử lý một audio tại một thời điểm. Sau khi tải và xác minh thành công, transcript tiếng Anh bắt đầu được tạo tự động. Có thể nghe lại audio và đọc đồng bộ, bật Tiếng Việt để hiện song ngữ; không xuất file hoặc tạo thư viện project.
 
 Transcript trên màn hình hiển thị khoảng thời gian của từng đoạn, ví dụ `[00:02.500 → 00:03.500]`. Nút Copy chỉ lấy lời thoại, không lấy các mốc này. Các nhãn thao tác dùng **Đang xử lý**, **Hoàn tất**, **Tạm dừng** và **Tiếp tục**.
 
@@ -17,6 +17,14 @@ Bấm **Nghe audio** để lấy link phát có thời hạn và bắt đầu ng
 Đoạn có `start <= currentTime < end` được tô sáng, khoảng trống giữa hai đoạn không tô sáng đoạn giả. Transcript tự cuộn trong vùng đọc theo đoạn đang phát; bỏ chọn **Tự cuộn theo audio** nếu muốn tự đọc ở vị trí khác. Việc cập nhật theo sự kiện HTML Audio của trình duyệt, không đồng bộ chính xác đến từng sample.
 
 Link nghe được lấy khi người dùng bấm nghe, không tự gọi provider khi mở trang. Bấm timestamp tiếp theo dùng lại link còn hạn; nếu link hết hạn hoặc audio lỗi, bấm Nghe audio để làm mới. Xong thành công sẽ đóng player và dọn phiên; lỗi dọn phiên vẫn giữ transcript để thử lại.
+
+## Bật tiếng Việt
+
+Nút **Tiếng Việt** có trạng thái bật/tắt, khả dụng khi transcript đã hoàn tất và có lời thoại. Mặc định chỉ hiện tiếng Anh, không gọi dịch. Bật lần đầu dịch các đoạn chưa có bản tiếng Việt qua API hiện có; tiếng Việt xuất hiện bên dưới tiếng Anh, giữ cùng timestamp và highlight.
+
+Bản dịch được lưu vào checkpoint phiên. Tắt chỉ ẩn bản tiếng Việt; nếu đang dịch, dừng sau lượt đang chạy để giữ kết quả. Bật lại sử dụng các đoạn đã dịch, chỉ gửi phần còn thiếu. Khi quota/mạng lỗi, giữ nguyên tiếng Anh và phần đã dịch, không retry tự động; bấm **Thử dịch lại** để thử phần còn thiếu. Refresh mặc định tắt Tiếng Việt, bật lại vẫn dùng bản dịch đã lưu.
+
+Nghe audio vẫn hoạt động khi dịch. Xong bị khóa đến khi lượt dịch đang chạy kết thúc; server/browser giữ khóa riêng để tab khác không dọn audio trong lúc dịch. Xong thành công dọn cả tiếng Anh và bản dịch của phiên. **Copy transcript vẫn chỉ lấy tiếng Anh, không kèm thời gian**, không đổi theo trạng thái Tiếng Việt.
 
 ## Dữ liệu tạm và reset
 

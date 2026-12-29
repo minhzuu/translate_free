@@ -2,7 +2,7 @@
 
 Phần code/CI có thể chạy production build local. Repo GitHub đã kết nối; project Vercel và Redis production chưa được xác minh. Chưa có URL production để kiểm tra; không coi build local hoặc E2E mock là đã deploy.
 
-Giao diện đã được tối giản thành audio → tự tạo transcript → copy → Xong/reset. Không còn player, dịch, lịch sử/JSON hoặc xuất file trong UI; xem [luồng phiên hiện tại](./session-workflow.md).
+Giao diện hiện tại là audio → tự tạo transcript → nghe lại đồng bộ, bật Tiếng Việt nếu cần → copy → Xong/reset. Không có lịch sử/JSON hoặc xuất file trong UI; xem [luồng phiên hiện tại](./session-workflow.md).
 
 ## Kiểm tra trước khi đưa lên mạng
 

@@ -6,9 +6,10 @@ Website chuyển audio tiếng Anh thành transcript. Dùng trực tiếp trên 
 
 1. Thả/chọn một file MP3, WAV hoặc M4A, tối đa 25 MiB và 10 phút. Website tải lên và tự bắt đầu nhận diện.
 2. Bấm **Nghe audio** để nghe lại; transcript hiển thị timestamp, tô sáng và tự cuộn theo đoạn đang phát. Bấm mốc thời gian để tua. **Copy transcript** chỉ lấy lời thoại tiếng Anh, không chèn timestamp, ID hoặc bản dịch.
+   Sau khi tạo xong transcript, bật **Tiếng Việt** để dịch và hiện song ngữ trong từng đoạn. Tắt nút này để chỉ đọc tiếng Anh; bật lại dùng bản dịch đã lưu trong phiên.
 3. Bấm **Xong** để xóa audio tạm, dọn transcript/checkpoint của bài hiện tại và trở về ô nhập file.
 
-Không có xuất file, khôi phục JSON, lịch sử project hoặc điều khiển dịch trong giao diện hiện tại. Các module/test từ các phase trước vẫn còn trong repo nhưng không được đưa vào luồng sử dụng này. Yêu cầu tối giản mới thay thế phạm vi giao diện cũ trong `PLAN.md`.
+Không có xuất file, khôi phục JSON hay lịch sử project trong giao diện hiện tại. Luồng chính giữ gọn, với nút Tiếng Việt tùy chọn. Các module/test từ các phase trước vẫn còn trong repo; yêu cầu tối giản mới thay thế phạm vi giao diện cũ trong `PLAN.md`.
 
 Khi lỗi mạng hoặc hết quota, kết quả đã lưu được giữ để thử lại. Refresh mở lại phiên chưa bấm Xong; checkpoint đã có không tự gọi AI lại. Nếu xóa audio lỗi, giữ phiên và bấm Xong để thử lại. Clipboard không bị xóa khi dọn phiên. Xem [luồng một phiên](./docs/session-workflow.md).
 

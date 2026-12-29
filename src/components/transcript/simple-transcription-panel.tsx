@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranscription } from "@/hooks/use-transcription";
+import { useTranslation } from "@/hooks/use-translation";
+import { pendingTranslationSegments } from "@/lib/translation-state";
 import { transcriptText } from "@/lib/transcript-text";
 import { activeSegment, clampSeek } from "@/lib/listening";
 import { refreshAudioPlayback } from "@/lib/cloudinary-client";
@@ -17,6 +19,8 @@ interface SimpleTranscriptionPanelProps {
 
 export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone }: SimpleTranscriptionPanelProps) {
   const state = useTranscription(record, onActivity);
+  const translation = useTranslation(record, state.checkpoint, state.segments, state.updateSegments, onActivity);
+  const [showVietnamese, setShowVietnamese] = useState(false);
   const [copyMessage, setCopyMessage] = useState("");
   const audio = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -35,12 +39,23 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const total = state.checkpoint?.chunks.length ?? 0;
   const finished = state.checkpoint?.status === "completed";
   const failed = Boolean(state.error || state.checkpoint?.status === "error");
+  const pendingTranslations = pendingTranslationSegments(state.segments).length;
+
+  function toggleVietnamese() {
+    if (showVietnamese) {
+      setShowVietnamese(false);
+      if (translation.running) translation.stop();
+    } else {
+      setShowVietnamese(true);
+      if (pendingTranslations > 0 && !translation.running) translation.translatePending();
+    }
+  }
 
   useEffect(() => {
     if (!autoScroll || !activeId || !list.current) return;
     const item = Array.from(list.current.children).find(child => child.getAttribute("data-segment-id") === activeId) as HTMLElement | undefined;
     if (item) list.current.scrollTo({ top: Math.max(0, item.offsetTop - list.current.clientHeight / 3), behavior: "smooth" });
-  }, [activeId, autoScroll]);
+  }, [activeId, autoScroll, showVietnamese, state.segments]);
 
   useEffect(() => {
     const element = audio.current;
@@ -144,7 +159,8 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
           <Button variant="secondary" disabled={disabled || state.running || !text} onClick={() => void copyTranscript()}>
             Copy transcript
           </Button>
-          <Button disabled={disabled || state.running} onClick={onDone}>Xong</Button>
+          <Button variant={showVietnamese ? "secondary" : "outline"} aria-pressed={showVietnamese} disabled={disabled || !finished || !state.segments.length} onClick={toggleVietnamese}>Tiếng Việt</Button>
+          <Button disabled={disabled || state.running || translation.running} onClick={onDone}>Xong</Button>
         </div>
       </div>
 
@@ -162,6 +178,9 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
       {!state.running && failed && <p role="alert" className="text-sm text-destructive">
         {state.error || state.checkpoint?.error || "Chưa tạo xong transcript. Hãy thử lại."}
       </p>}
+      {translation.running && <p role="status" className="text-sm text-muted-foreground">{translation.stopping ? "Đang lưu lượt dịch hiện tại…" : "Đang dịch sang tiếng Việt…"}</p>}
+      {showVietnamese && translation.error && <p role="alert" className="text-sm text-destructive">{translation.error}</p>}
+      {showVietnamese && !translation.running && pendingTranslations > 0 && <Button variant="outline" size="sm" disabled={disabled} onClick={translation.translatePending}>Thử dịch lại</Button>}
 
       <div className="space-y-3 rounded-lg border p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -176,7 +195,12 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
           {state.segments.map(segment => <li key={segment.id} data-segment-id={segment.id} aria-current={activeId === segment.id ? "true" : undefined}
             className={`flex gap-3 border-l-2 px-3 py-3 leading-7 ${activeId === segment.id ? "border-teal-600 bg-teal-50 dark:bg-teal-950/40" : "border-transparent"}`}>
             <button type="button" aria-label={`Nghe từ ${formatTime(segment.start)}`} disabled={disabled || playbackLoading} onClick={() => void playFrom(segment.start)} className="mt-1 shrink-0 self-start rounded text-left font-mono text-xs leading-5 text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-teal-400"><span className="block underline underline-offset-4">{formatTime(segment.start)}</span><span className="block text-[10px] text-muted-foreground">→ {formatTime(segment.end)}</span></button>
-            <p className="min-w-0 whitespace-pre-wrap break-words text-base">{segment.originalText}</p>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p lang="en" className="whitespace-pre-wrap break-words text-base">{segment.originalText}</p>
+              {showVietnamese && (segment.translatedText
+                ? <p lang="vi" className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{segment.translatedText}</p>
+                : <p lang="vi" className="text-xs text-muted-foreground">{translation.segmentErrors[segment.id] || (translation.running ? "Đang chờ bản dịch…" : "Chưa có bản dịch.")}</p>)}
+            </div>
           </li>)}
           {state.segments.length === 0 && <li className="p-3 text-sm text-muted-foreground">Transcript sẽ xuất hiện ở đây…</li>}
         </ol>

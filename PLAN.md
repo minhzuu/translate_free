@@ -1,6 +1,6 @@
 # AI Audio Translator — Development Plan
 
-> **Điều chỉnh giao diện theo yêu cầu mới:** luồng MVP hiện tại là một audio → tự nhận diện tiếng Anh → copy transcript không timestamp → Xong để xóa audio tạm và dọn dữ liệu phiên. Có nghe lại audio, highlight/tự cuộn transcript theo thời gian phát; không cung cấp dịch, lịch sử, backup/khôi phục JSON hay xuất file trong UI. Các phase dưới đây ghi lại kế hoạch và chức năng đã xây trước khi tối giản; [luồng phiên hiện tại](./docs/session-workflow.md) là phạm vi sử dụng mới.
+> **Điều chỉnh giao diện theo yêu cầu mới:** luồng MVP hiện tại là một audio → tự nhận diện tiếng Anh → copy transcript không timestamp → Xong để xóa audio tạm và dọn dữ liệu phiên. Có nghe lại audio, highlight/tự cuộn transcript theo thời gian phát và nút Tiếng Việt để hiện song ngữ; không cung cấp lịch sử, backup/khôi phục JSON hay xuất file trong UI. Các phase dưới đây ghi lại kế hoạch và chức năng đã xây trước khi tối giản; [luồng phiên hiện tại](./docs/session-workflow.md) là phạm vi sử dụng mới.
 
 ## 1. Mục tiêu
 Xây dựng website luyện nghe tiếng Anh dành cho người quen: mở bằng trình duyệt và dùng trực tiếp, không cần đăng nhập hoặc cài đặt ứng dụng. Website hỗ trợ tải audio lên, nhận diện lời thoại, dịch Anh–Việt theo timestamp, phát đồng bộ phụ đề, chỉnh sửa và xuất kết quả. Ưu tiên chi phí thấp và khả năng khôi phục khi xử lý lỗi.

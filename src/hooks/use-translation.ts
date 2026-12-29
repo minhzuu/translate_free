@@ -111,7 +111,7 @@ export function useTranslation(
   async function run(ids: string[], allowExistingTarget: boolean) {
     if (runningRef.current) return;
     if (checkpointRef.current?.status !== "completed") {
-      setError("Hãy hoàn tất nhận diện lời thoại trước khi dịch.");
+      setError("Hãy tạo xong transcript trước khi bật tiếng Việt.");
       return;
     }
     if (!ids.length) {

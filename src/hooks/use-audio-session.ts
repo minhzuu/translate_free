@@ -104,10 +104,13 @@ export function useAudioSession() {
   async function finish() {
     if (!record) return;
     await run("finishing", async () => {
-      await navigator.locks.request(`transcription:${record.publicId}`, { ifAvailable: true }, async lock => {
-        if (!lock) throw new Error("Audio đang được xử lý ở tab khác. Hãy chờ rồi bấm Xong.");
-        await finishActiveAudio(record);
-        setRecord(null); setProgress(0); setRemoteDeleted(false);
+      await navigator.locks.request(`translation:${record.publicId}`, { ifAvailable: true }, async translationLock => {
+        if (!translationLock) throw new Error("Audio đang được dịch ở tab khác. Hãy chờ rồi bấm Xong.");
+        await navigator.locks.request(`transcription:${record.publicId}`, { ifAvailable: true }, async lock => {
+          if (!lock) throw new Error("Audio đang được xử lý ở tab khác. Hãy chờ rồi bấm Xong.");
+          await finishActiveAudio(record);
+          setRecord(null); setProgress(0); setRemoteDeleted(false);
+        });
       });
     });
   }

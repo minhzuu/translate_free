@@ -14,6 +14,8 @@ const transcriptionDatabase = "translate-free-transcription-checkpoints";
 interface E2eOptions {
   uploadFails?: boolean;
   transcription?: "success" | "silence" | "quota" | "malformed" | "network";
+  translation?: "success" | "quota";
+  translationDelayMs?: number;
   deleteFails?: boolean;
   duration?: number;
   firstChunkDelayMs?: number;
@@ -77,6 +79,7 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
   const calls: Calls = { sign: 0, directUpload: 0, verify: 0, playback: 0, transcribe: 0, transcribeChunkIndices: [], translate: 0, delete: 0 };
   let uploadFails = options.uploadFails ?? false;
   let transcription = options.transcription ?? "success";
+  let translation = options.translation ?? "success";
   let deleteFails = options.deleteFails ?? false;
   const sourceDuration = options.duration ?? defaultDuration;
   const audio = silentWave(sourceDuration);
@@ -190,7 +193,21 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
 
   await page.route("**/api/translate", async route => {
     calls.translate += 1;
-    await json(route, { results: [] });
+    const request = route.request().postDataJSON() as { segments: Array<{ id: string }> };
+    if (options.translationDelayMs) {
+      await new Promise(resolve => setTimeout(resolve, options.translationDelayMs));
+    }
+    if (translation === "quota") {
+      await json(route, { error: { code: "PROVIDER_QUOTA_EXCEEDED", message: "Hết quota dịch E2E." } }, 429);
+      return;
+    }
+    await json(route, {
+      results: request.segments.map(segment => ({
+        id: segment.id,
+        translatedText: "Một câu kiểm tra ngắn.",
+        status: "completed",
+      })),
+    });
   });
 
   await page.route("https://res.cloudinary.com/e2e/**", async route => {
@@ -235,6 +252,7 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
     calls,
     setUploadFails(value: boolean) { uploadFails = value; },
     setTranscription(value: E2eOptions["transcription"] & {}) { transcription = value; },
+    setTranslation(value: NonNullable<E2eOptions["translation"]>) { translation = value; },
     setDeleteFails(value: boolean) { deleteFails = value; },
   };
 }
@@ -381,6 +399,112 @@ test("automatically transcribes, copies plain text, and Xong clears the current 
   expect(providers.calls.delete).toBe(1);
   expect(providers.calls.translate).toBe(0);
   expect(providers.calls.playback).toBe(0);
+});
+
+test("toggles Vietnamese inside the timed segment and keeps cached translations out of the clipboard", async ({ page }) => {
+  const providers = await mockProviders(page);
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+
+  const toggle = page.getByRole("button", { name: "Tiếng Việt", exact: true });
+  const item = transcriptItems(page).first();
+  const segmentId = await item.getAttribute("data-segment-id");
+  const timestamp = item.getByRole("button", { name: "Nghe từ 00:00.200", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => providers.calls.translate).toBe(1);
+  await expect(item.locator('p[lang="en"]')).toHaveText(english);
+  await expect(item.locator('p[lang="vi"]')).toHaveText("Một câu kiểm tra ngắn.");
+  await expect(item).toHaveAttribute("data-segment-id", segmentId ?? "");
+  await expect(timestamp).toBeVisible();
+
+  await page.getByRole("button", { name: "Nghe audio", exact: true }).click();
+  await expect.poll(() => providers.calls.playback).toBe(1);
+  await expect.poll(() => page.locator('audio[aria-label="Nghe lại audio"]').evaluate(element => (element as HTMLAudioElement).currentTime)).toBeGreaterThanOrEqual(0.2);
+  await expect(item).toHaveAttribute("aria-current", "true");
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy transcript", exact: true }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(english);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(item.locator('p[lang="vi"]')).toHaveCount(0);
+  await expect(item).toHaveAttribute("aria-current", "true");
+  await expect(timestamp).toBeVisible();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(item.locator('p[lang="vi"]')).toHaveText("Một câu kiểm tra ngắn.");
+  expect(providers.calls.translate).toBe(1);
+});
+
+test("keeps English visible after a translation quota error and retries only when requested", async ({ page }) => {
+  const providers = await mockProviders(page, { translation: "quota" });
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+
+  const toggle = page.getByRole("button", { name: "Tiếng Việt", exact: true });
+  const item = transcriptItems(page).first();
+  await toggle.click();
+  await expect.poll(() => providers.calls.translate).toBe(1);
+  await expect(page.locator("main").getByRole("alert")).toContainText("Hết quota dịch E2E.");
+  await expect(item.locator('p[lang="en"]')).toHaveText(english);
+  await expect(item.locator('p[lang="vi"]')).toContainText("Chưa có bản dịch.");
+  await expect(page.getByRole("button", { name: "Thử dịch lại", exact: true })).toBeVisible();
+  await page.waitForTimeout(250);
+  expect(providers.calls.translate).toBe(1);
+
+  providers.setTranslation("success");
+  await page.getByRole("button", { name: "Thử dịch lại", exact: true }).click();
+  await expect.poll(() => providers.calls.translate).toBe(2);
+  await expect(item.locator('p[lang="en"]')).toHaveText(english);
+  await expect(item.locator('p[lang="vi"]')).toHaveText("Một câu kiểm tra ngắn.");
+});
+
+test("restores cached Vietnamese after refresh without sending another translation request", async ({ page }) => {
+  const providers = await mockProviders(page);
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await expect.poll(() => providers.calls.translate).toBe(1);
+  await expect(transcriptItems(page).first().locator('p[lang="vi"]')).toHaveText("Một câu kiểm tra ngắn.");
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Tiếng Việt", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(activeTranscript(page)).toContainText(english);
+  await expect(activeTranscript(page).locator('p[lang="vi"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await expect(activeTranscript(page).locator('p[lang="vi"]')).toHaveText("Một câu kiểm tra ngắn.");
+  expect(providers.calls.transcribe).toBe(1);
+  expect(providers.calls.translate).toBe(1);
+});
+
+test("keeps Xong disabled during translation while audio playback remains available", async ({ page }) => {
+  const providers = await mockProviders(page, { translationDelayMs: 1_500 });
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+
+  await page.getByRole("button", { name: "Tiếng Việt", exact: true }).click();
+  await expect.poll(() => providers.calls.translate).toBe(1);
+  await expect(page.getByText("Đang dịch sang tiếng Việt…", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeDisabled();
+  const listenButton = page.getByRole("button", { name: "Nghe audio", exact: true });
+  await expect(listenButton).toBeEnabled();
+  await listenButton.click();
+  await expect.poll(() => providers.calls.playback).toBe(1);
+  await expect(page.locator('audio[aria-label="Nghe lại audio"]')).toHaveAttribute("src", playbackUrl);
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeDisabled();
+
+  await expect(transcriptItems(page).first().locator('p[lang="vi"]')).toHaveText("Một câu kiểm tra ngắn.");
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeEnabled();
 });
 
 test("plays audio on demand, follows the active transcript segment, and reuses the playback URL", async ({ page }) => {
