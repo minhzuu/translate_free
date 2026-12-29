@@ -1,0 +1,29 @@
+# Một audio → transcript → copy → Xong
+
+Giao diện hiện tại chỉ xử lý một audio tại một thời điểm. Sau khi tải và xác minh thành công, nhận diện tiếng Anh bắt đầu tự động. Không tự dịch, phát audio, xuất file hoặc tạo thư viện project.
+
+## Copy
+
+Transcript được ghép từ `originalText` theo thứ tự segment, bỏ câu rỗng, ngăn các đoạn bằng dòng trống. Không chèn timestamp, ID, trạng thái hoặc tiếng Việt. Nếu câu nói có giờ như “Meet me at 09:30”, nội dung đó vẫn được giữ nguyên: chỉ loại metadata thời gian, không sửa lời thoại.
+
+Textarea chỉ đọc vẫn cho phép chọn/copy thủ công nếu browser chặn Clipboard API. Copy tự động cần HTTPS/localhost và quyền clipboard. Có thể copy phần đã có sau khi tạm dừng hoặc khi lỗi; trong lúc đang nhận diện, chờ hoàn tất hoặc tạm dừng trước.
+
+## Dữ liệu tạm và reset
+
+Trong một phiên chưa kết thúc:
+
+- Cloudinary giữ audio tạm, authenticated.
+- IndexedDB giữ upload capability và checkpoint để retry/refresh không làm mất tiến độ.
+- LocalStorage `translate-free:active-audio-session` giữ public ID của phiên hiện tại, không chứa provider credentials hoặc owner token.
+
+Bấm **Xong** để xóa audio qua server. Chỉ khi xác nhận xóa thành công mới dọn checkpoint, bản ghi upload và marker của bài đó. Component transcript được đóng nên nội dung trong bộ nhớ, trạng thái copy và file đã chọn được reset. Clipboard giữ nội dung đã copy. Có thể chọn lại cùng một file để bắt đầu phiên mới.
+
+Nếu provider xóa thất bại, transcript/capability còn nguyên để thử Xong lại. Nếu provider đã xóa nhưng dọn local bị gián đoạn, marker ghi `remoteDeleted: true`; lần thử tiếp theo chỉ dọn local, không gửi yêu cầu xóa provider lần nữa. Không bắt đầu AI trên audio đã xóa.
+
+Không xóa toàn bộ Cache Storage, theme, ngân sách server hoặc dữ liệu của các dự án cũ từ giao diện trước. Reset chỉ áp dụng cho bài đang xử lý. Các bản ghi legacy không được tự mở thành lịch sử hoặc tự xóa hàng loạt.
+
+## Đóng tab hoặc refresh
+
+Đóng tab không bảo đảm hoàn tất request xóa trên server, nên website không dựa vào `beforeunload` để dọn audio. Muốn kết thúc và dọn phiên, dùng **Xong**. Nếu rời trang trước đó, mở lại cùng origin/browser để tiếp tục phiên chưa xong rồi dọn.
+
+Refresh không tự tiếp tục checkpoint đang tạm dừng/lỗi. Bấm **Tiếp tục nhận diện** hoặc **Thử lại**; các chunk đã hoàn tất không gửi lại. Quota/configuration lỗi không tự retry liên tục. Web Locks ngăn các tab cùng upload/reset hoặc xóa bài đang được tab khác nhận diện. Khi một tab dọn xong phiên, các tab khác nhận sự kiện storage để đóng giao diện của phiên đó.

@@ -1,6 +1,8 @@
 # Deploy và vận hành
 
-Phần code/CI có thể chạy production build local. Chưa có remote GitHub, project Vercel hoặc Redis production được kết nối trong phiên triển khai Phase 7. Chưa có URL production để xác minh; không coi build local hoặc E2E mock là đã deploy.
+Phần code/CI có thể chạy production build local. Repo GitHub đã kết nối; project Vercel và Redis production chưa được xác minh. Chưa có URL production để kiểm tra; không coi build local hoặc E2E mock là đã deploy.
+
+Giao diện đã được tối giản thành audio → tự tạo transcript → copy → Xong/reset. Không còn player, dịch, lịch sử/JSON hoặc xuất file trong UI; xem [luồng phiên hiện tại](./session-workflow.md).
 
 ## Kiểm tra trước khi đưa lên mạng
 
@@ -55,7 +57,7 @@ npm run check:deployment -- https://YOUR-SITE.vercel.app
 
 Lệnh này chỉ GET trang chủ/health và kiểm tra status, content type, CSP, nosniff, chống nhúng iframe và cache health. Không gọi AI hoặc tạo/xóa audio.
 
-8. Trên domain production, thử audio ngắn không nhạy cảm: upload → nhận diện → dịch → phát/tua → xuất SRT → refresh → mở lại project → sao lưu/khôi phục ở browser khác → xóa audio thử. Bước này dùng quota thật. Chỉ đánh dấu hoàn tất deploy khi luồng này đã qua, API không đòi login và Redis hoạt động.
+8. Trên domain production, thử audio ngắn không nhạy cảm: upload → tự nhận diện → copy nội dung không timestamp → Xong → refresh về màn hình nhập. Thử thêm lỗi mạng/quota và khôi phục phiên chưa bấm Xong để xác nhận giữ checkpoint, không gọi lại chunk đã xong. Bước này dùng quota thật. Chỉ đánh dấu hoàn tất deploy khi luồng này đã qua, API không đòi login và Redis hoạt động.
 
 Lịch sử IndexedDB phân biệt origin: `localhost`, Preview, domain `.vercel.app` và custom domain có kho khác nhau. Chuyển bằng **Sao lưu project / Khôi phục JSON**. Không đổi hostname giữa lúc kiểm tra và kết luận dữ liệu bị mất.
 

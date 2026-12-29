@@ -1,5 +1,7 @@
 # Lịch sử, phụ đề và sao lưu project
 
+> Tài liệu giao diện cũ. UI hiện tại chỉ nhận audio, tạo/copy transcript và dọn phiên bằng Xong; xem [luồng phiên hiện tại](./session-workflow.md).
+
 Phase 6 dùng IndexedDB theo trình duyệt, không dùng Neon PostgreSQL hay đồng bộ server. Không có tài khoản hoặc đăng nhập. Audio gốc nằm trên Cloudinary; hai kho IndexedDB hiện có giữ metadata/quyền quản lý upload và checkpoint lời thoại/bản dịch. Không chuyển audio bytes vào IndexedDB.
 
 ## Mở lại và quản lý

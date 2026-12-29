@@ -1,5 +1,7 @@
 # Luyện nghe — Phase 5
 
+> Tài liệu giao diện cũ. UI hiện tại chỉ nhận audio, tạo/copy transcript và dọn phiên bằng Xong; xem [luồng phiên hiện tại](./session-workflow.md).
+
 Workspace tập trung vào thả file và transcript, không có khối giới thiệu lớn. Khi đã có audio, vùng upload thu nhỏ. Nếu có nhiều bài, dùng **Bài nghe đang mở** để chọn một transcript; đổi bài sẽ dừng player cũ, không xóa dữ liệu hay chạy lại AI.
 
 Player chung chỉ xuất hiện sau khi chọn “Nghe audio” hoặc một timestamp, cố định ở cuối màn hình; chỉ một nguồn phát tại một thời điểm. Thanh phát có play/pause, seek, âm lượng, tốc độ 0,5×–2× và tua ±10 giây.

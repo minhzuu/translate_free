@@ -1,5 +1,7 @@
 ﻿# Dịch song ngữ — Phase 4
 
+> Tài liệu giao diện cũ. UI hiện tại chỉ nhận audio, tạo/copy transcript và dọn phiên bằng Xong; xem [luồng phiên hiện tại](./session-workflow.md).
+
 Website dịch lời thoại tiếng Anh sang tiếng Việt bằng Cloudflare M2M100. Nhận diện audio trước, sau đó dùng nút dịch trong khu vực transcript.
 
 Mỗi segment được dịch riêng để giữ ánh xạ ID tin cậy. Một request có tối đa 5 segment, mỗi đoạn tối đa 1.000 ký tự; không ghép nhiều câu rồi đoán ranh giới bản dịch. Kết quả dịch chỉ thay đổi nội dung/trạng thái, không đổi timestamp.

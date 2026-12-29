@@ -9,15 +9,14 @@ export default function Home() {
       <header className="flex h-16 items-center justify-between border-b">
         <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight">
           <AudioLines className="size-6 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-          Audio Translator
+          Audio Transcript
         </Link>
         <div className="flex items-center gap-4">
-          <span className="hidden text-xs text-muted-foreground sm:inline">Tiếng Anh → Tiếng Việt</span>
           <ThemeToggle />
         </div>
       </header>
       <main id="main-content" className="py-6 sm:py-8">
-        <h1 className="sr-only">Audio và transcript Anh–Việt</h1>
+        <h1 className="sr-only">Chuyển audio thành transcript tiếng Anh</h1>
         <AudioUploadWorkspace />
       </main>
     </div>

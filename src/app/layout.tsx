@@ -3,8 +3,8 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
-  title: "AI Audio Translator",
-  description: "Không gian luyện nghe và dịch audio Anh–Việt.",
+  title: "Audio Transcript",
+  description: "Thả audio, nhận transcript tiếng Anh và copy nội dung.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

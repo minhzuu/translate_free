@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 
 const origin = "http://127.0.0.1:3100";
 const publicId = "audio-translator/11111111-1111-4111-8111-111111111111";
@@ -7,12 +6,15 @@ const ownerToken = "e2e-owner-capability-with-enough-bytes.fake-signature-value"
 const playbackUrl = "https://res.cloudinary.com/e2e/audio/upload/v1/lesson.wav";
 const defaultDuration = 2;
 const english = "A short test sentence.";
-const vietnamese = "Một câu thử ngắn.";
+const secondEnglish = "A second test sentence.";
+const activeSessionKey = "translate-free:active-audio-session";
+const uploadDatabase = "translate-free-upload-recovery";
+const transcriptionDatabase = "translate-free-transcription-checkpoints";
 
 interface E2eOptions {
   uploadFails?: boolean;
   transcription?: "success" | "silence" | "quota" | "malformed" | "network";
-  translation?: "success" | "quota" | "network";
+  deleteFails?: boolean;
   duration?: number;
   firstChunkDelayMs?: number;
 }
@@ -74,7 +76,7 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
   const calls: Calls = { sign: 0, directUpload: 0, verify: 0, playback: 0, transcribe: 0, transcribeChunkIndices: [], translate: 0, delete: 0 };
   let uploadFails = options.uploadFails ?? false;
   let transcription = options.transcription ?? "success";
-  let translation = options.translation ?? "success";
+  let deleteFails = options.deleteFails ?? false;
   const sourceDuration = options.duration ?? defaultDuration;
   const audio = silentWave(sourceDuration);
   const expiresAt = () => new Date(Date.now() + 15 * 60_000).toISOString();
@@ -132,6 +134,10 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
 
   await page.route("**/api/cloudinary/asset", async route => {
     calls.delete += 1;
+    if (deleteFails) {
+      await json(route, { error: { code: "E2E_DELETE_FAILED", message: "E2E delete temporarily failed." } }, 503);
+      return;
+    }
     await json(route, { deleted: true });
   });
 
@@ -167,7 +173,7 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
         id: `${chunk.id}-segment-0-${Math.round(start * 1_000)}`,
         start,
         end,
-        originalText: english,
+        originalText: request.chunkIndex === 1 ? secondEnglish : english,
         translatedText: "",
         status: "pending",
       }],
@@ -180,18 +186,7 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
 
   await page.route("**/api/translate", async route => {
     calls.translate += 1;
-    if (translation === "network") {
-      await route.abort("failed");
-      return;
-    }
-    if (translation === "quota") {
-      await json(route, { error: { code: "PROVIDER_QUOTA_EXCEEDED", message: "Hết quota E2E." } }, 429);
-      return;
-    }
-    const input = route.request().postDataJSON() as { segments: Array<{ id: string }> };
-    await json(route, {
-      results: input.segments.map(segment => ({ id: segment.id, translatedText: vietnamese, status: "completed" })),
-    });
+    await json(route, { results: [] });
   });
 
   await page.route("https://res.cloudinary.com/e2e/**", async route => {
@@ -202,304 +197,326 @@ async function mockProviders(page: Page, options: E2eOptions = {}) {
     calls,
     setUploadFails(value: boolean) { uploadFails = value; },
     setTranscription(value: E2eOptions["transcription"] & {}) { transcription = value; },
-    setTranslation(value: E2eOptions["translation"] & {}) { translation = value; },
+    setDeleteFails(value: boolean) { deleteFails = value; },
   };
 }
 
 async function uploadWave(page: Page, name = "lesson.wav", seconds = defaultDuration) {
-  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
-  await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
+  const picker = page.getByLabel("Chọn file audio", { exact: true });
+  await expect(picker).toBeEnabled();
+  await picker.setInputFiles({
     name,
     mimeType: "audio/wav",
     buffer: silentWave(seconds),
   });
-  await expect(page.getByRole("button", { name: "Nghe audio", exact: true })).toBeVisible();
 }
 
-async function openDisclosure(page: Page, label: string) {
-  const summary = page.getByText(label, { exact: true });
-  await expect(summary).toBeVisible();
-  const isOpen = await summary.evaluate(element => element.closest("details")?.open ?? false);
-  if (!isOpen) await summary.click();
+async function countStoreRecords(page: Page, databaseName: string, storeName: string) {
+  return page.evaluate(({ databaseName, storeName }) => new Promise<number>((resolve, reject) => {
+    const request = indexedDB.open(databaseName);
+    request.onerror = () => reject(request.error ?? new Error("Could not open the test database."));
+    request.onsuccess = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(storeName)) {
+        database.close();
+        resolve(0);
+        return;
+      }
+      const transaction = database.transaction(storeName, "readonly");
+      const count = transaction.objectStore(storeName).count();
+      let result = 0;
+      count.onsuccess = () => { result = count.result; };
+      transaction.oncomplete = () => { database.close(); resolve(result); };
+      transaction.onerror = () => { database.close(); reject(transaction.error ?? new Error("Could not read the test database.")); };
+    };
+  }), { databaseName, storeName });
 }
 
-interface BackupFixture {
-  upload: {
-    id: string;
-    publicId: string;
-    name: string;
-    asset?: { assetId: string; publicId: string };
-  };
-  checkpoint?: {
-    publicId: string;
-    assetId: string;
-    completedChunks: Array<{
-      segments: Array<{ originalText: string; translatedText: string }>;
-    }>;
-  };
+async function expectActiveSession(page: Page) {
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).not.toBeNull();
+  const session = await page.evaluate(key => localStorage.getItem(key), activeSessionKey);
+  expect(JSON.parse(session ?? "null")).toMatchObject({ publicId });
 }
 
-test("keeps the empty workspace focused and reveals secondary tools on request", async ({ page }) => {
-  await mockProviders(page);
+async function expectLocalSessionData(page: Page, expectedCount: number) {
+  await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(expectedCount);
+  await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(expectedCount);
+}
+
+async function waitForDefaultTranscription(page: Page, calls: Calls) {
+  await expect.poll(() => calls.transcribe).toBe(1);
+  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(english);
+}
+
+test("shows only the audio input and transcript workspace", async ({ page }) => {
+  const providers = await mockProviders(page);
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Transcript", exact: true })).toBeVisible();
-  await expect(page.getByText("Lời thoại và bản dịch sẽ xuất hiện ở đây.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Thanh phát luyện nghe" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Copy transcript", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nhận diện lời thoại", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Khôi phục JSON", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
   await expect(page.getByText("Quản lý bài nghe", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Xuất file", { exact: true })).toHaveCount(0);
 
-  await openDisclosure(page, "Lưu trữ và khôi phục");
-  await expect(page.getByRole("button", { name: "Khôi phục JSON", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Chọn bản sao lưu project JSON")).toBeHidden();
-
-  await uploadWave(page);
-  await expect(page.getByRole("heading", { name: "lesson.wav", exact: true })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Thanh phát luyện nghe" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
-
-  await openDisclosure(page, "Quản lý bài nghe");
-  await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
-});
-
-test("uploads, transcribes, translates, plays, exports and restores project history", async ({ page }, testInfo) => {
-  const providers = await mockProviders(page);
-  const segmentId = "chunk-0-0-2000-segment-0-200";
-  const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.message));
-
-  await page.goto("/");
-  await uploadWave(page);
-  await expect.poll(() => providers.calls.sign).toBe(1);
-  await expect.poll(() => providers.calls.directUpload).toBe(1);
-  await expect.poll(() => providers.calls.verify).toBe(1);
-
-  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
-  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByText(english, { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true }).click();
-  await expect(page.getByText(vietnamese, { exact: true })).toBeVisible();
-  await expect.poll(() => providers.calls.translate).toBe(1);
-
-  await page.getByRole("button", { name: "Nghe audio", exact: true }).click();
-  await expect.poll(() => providers.calls.playback).toBe(1);
-  const player = page.locator("audio");
-  await expect.poll(() => player.evaluate(audioElement => !(audioElement as HTMLAudioElement).paused)).toBe(true);
-  await expect(page.locator(`[data-segment-id="${segmentId}"]`)).toHaveAttribute("aria-current", "true");
-
-  const exportSummary = page.locator("summary").filter({ hasText: "Xuất file" });
-  await exportSummary.focus();
-  await page.keyboard.press("Space");
-  await expect(page.getByLabel("Định dạng xuất", { exact: true })).toBeVisible();
-  // Native disclosure shortcuts must not toggle the global audio player.
-  await expect.poll(() => player.evaluate(audioElement => !(audioElement as HTMLAudioElement).paused)).toBe(true);
-  await page.getByLabel("Định dạng xuất", { exact: true }).selectOption("srt");
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Tải transcript", exact: true }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toContain(".both.srt");
-  const downloadPath = testInfo.outputPath("export.srt");
-  await download.saveAs(downloadPath);
-  const srt = await readFile(downloadPath, "utf8");
-  expect(srt).toContain("00:00:00,200 --> 00:00:01,300");
-  expect(srt).toContain(english);
-  expect(srt).toContain(vietnamese);
-
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "lesson.wav", exact: true })).toBeVisible();
-  await expect(page.getByText(english, { exact: true })).toBeVisible();
-  await expect(page.getByText(vietnamese, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Nghe audio", exact: true }).click();
-  await expect.poll(() => providers.calls.playback).toBe(2);
-  await expect.poll(() => player.evaluate(audioElement => !(audioElement as HTMLAudioElement).paused)).toBe(true);
-
-  expect(errors).toEqual([]);
-});
-
-test("rejects empty and malformed audio without signing or uploading", async ({ page }) => {
-  const providers = await mockProviders(page);
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
-
-  await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
-    name: "empty.wav",
-    mimeType: "audio/wav",
-    buffer: Buffer.alloc(0),
-  });
-  await expect(page.locator("main").getByRole("alert")).toContainText("rỗng");
-
-  await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
-    name: "forged.wav",
-    mimeType: "audio/wav",
-    buffer: Buffer.from("not a wave file"),
-  });
-  await expect(page.locator("main").getByRole("alert")).toContainText("Nội dung file không phải audio hợp lệ");
   expect(providers.calls.sign).toBe(0);
   expect(providers.calls.directUpload).toBe(0);
+  expect(providers.calls.transcribe).toBe(0);
+  expect(providers.calls.translate).toBe(0);
+  expect(providers.calls.playback).toBe(0);
 });
 
-test("keeps an interrupted upload recoverable and can verify it later", async ({ page }) => {
+test("automatically transcribes, copies plain text, and Xong clears the current session", async ({ page }) => {
+  const providers = await mockProviders(page);
+  const dialogs: string[] = [];
+  page.on("dialog", async dialog => {
+    dialogs.push(dialog.message());
+    await dialog.accept();
+  });
+
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+  await expectActiveSession(page);
+  await expectLocalSessionData(page, 1);
+
+  const transcript = page.getByRole("textbox", { name: "Transcript", exact: true });
+  await expect(transcript).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "Nhận diện lời thoại", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true })).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tải transcript", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sao lưu project", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Khôi phục JSON", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Quản lý bài nghe", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Chọn file audio", { exact: true })).toBeDisabled();
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy transcript", exact: true }).click();
+  await expect(page.getByText("Đã copy transcript.", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(english);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).not.toMatch(/\b\d{1,2}:\d{2}\b/);
+
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect.poll(() => providers.calls.delete).toBe(1);
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).toBeNull();
+  await expectLocalSessionData(page, 0);
+  expect(dialogs).toEqual([]);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  expect(providers.calls.transcribe).toBe(1);
+  expect(providers.calls.delete).toBe(1);
+  expect(providers.calls.translate).toBe(0);
+  expect(providers.calls.playback).toBe(0);
+});
+
+test("keeps the transcript and local recovery data when Cloudinary cleanup fails, then retries Xong", async ({ page }) => {
+  const providers = await mockProviders(page, { deleteFails: true });
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText("E2E delete temporarily failed.");
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(english);
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeVisible();
+  await expectActiveSession(page);
+  await expectLocalSessionData(page, 1);
+  expect(providers.calls.delete).toBe(1);
+
+  providers.setDeleteFails(false);
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect.poll(() => providers.calls.delete).toBe(2);
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).toBeNull();
+  await expectLocalSessionData(page, 0);
+  expect(providers.calls.transcribe).toBe(1);
+});
+
+test("rejects empty and malformed audio before signing or uploading", async ({ page }) => {
+  const providers = await mockProviders(page);
+  await page.goto("/");
+  const picker = page.getByLabel("Chọn file audio", { exact: true });
+
+  await picker.setInputFiles({ name: "empty.wav", mimeType: "audio/wav", buffer: Buffer.alloc(0) });
+  await expect(page.locator("main").getByRole("alert")).toContainText("rỗng");
+  await picker.setInputFiles({ name: "forged.wav", mimeType: "audio/wav", buffer: Buffer.from("not a wave file") });
+  await expect(page.locator("main").getByRole("alert")).toContainText("Nội dung file không phải audio hợp lệ");
+
+  expect(providers.calls.sign).toBe(0);
+  expect(providers.calls.directUpload).toBe(0);
+  expect(providers.calls.verify).toBe(0);
+  expect(providers.calls.transcribe).toBe(0);
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).toBeNull();
+});
+
+test("recovers an interrupted upload with Kiểm tra lại and starts transcription once verified", async ({ page }) => {
   const providers = await mockProviders(page, { uploadFails: true });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
-  await page.getByLabel("Chọn file audio", { exact: true }).setInputFiles({
-    name: "interrupted.wav",
-    mimeType: "audio/wav",
-    buffer: silentWave(),
-  });
-  await expect(page.getByText("Upload chưa được xác minh.", { exact: false })).toBeVisible();
-  await expect(page.getByText("Cần kiểm tra hoặc dọn file còn trên Cloudinary.", { exact: true })).toBeVisible();
-  await expect(page.locator("main").getByRole("alert")).toContainText("Upload bị gián đoạn");
-  expect(providers.calls.verify).toBe(0);
+  await uploadWave(page, "interrupted.wav");
 
-  providers.setUploadFails(false);
-  await page.getByRole("button", { name: "Kiểm tra upload", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Nghe audio", exact: true })).toBeVisible();
-  expect(providers.calls.verify).toBe(1);
+  await expect(page.locator("main").getByRole("alert")).toContainText("Upload bị gián đoạn");
+  await expect(page.getByRole("button", { name: "Kiểm tra lại", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Chọn file audio", { exact: true })).toBeDisabled();
+  expect(providers.calls.sign).toBe(1);
+  expect(providers.calls.directUpload).toBe(1);
+  expect(providers.calls.verify).toBe(0);
+  expect(providers.calls.transcribe).toBe(0);
+
+  await page.getByRole("button", { name: "Kiểm tra lại", exact: true }).click();
+  await waitForDefaultTranscription(page, providers.calls);
+  await expect.poll(() => providers.calls.verify).toBe(1);
+  expect(providers.calls.sign).toBe(1);
+  expect(providers.calls.directUpload).toBe(1);
 });
 
-test("stops on transcription quota, resumes explicitly and rejects malformed provider output", async ({ page }) => {
+test("Xong cleans up an interrupted upload without starting transcription", async ({ page }) => {
+  const providers = await mockProviders(page, { uploadFails: true });
+  await page.goto("/");
+  await uploadWave(page, "interrupted.wav");
+
+  await expect(page.getByRole("button", { name: "Kiểm tra lại", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeVisible();
+  await expectActiveSession(page);
+  await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(1);
+
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect.poll(() => providers.calls.delete).toBe(1);
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).toBeNull();
+  await expectLocalSessionData(page, 0);
+  expect(providers.calls.verify).toBe(0);
+  expect(providers.calls.transcribe).toBe(0);
+});
+
+test("finishes local cleanup after reload without repeating a confirmed Cloudinary delete", async ({ page }) => {
+  const providers = await mockProviders(page);
+  await page.addInitScript(() => {
+    const failureKey = "e2e-fail-upload-delete-once";
+    const originalDelete = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key: IDBValidKey | IDBKeyRange) {
+      if (this.name === "uploads" && sessionStorage.getItem(failureKey) === "1") {
+        sessionStorage.removeItem(failureKey);
+        throw new DOMException("One test-only local cleanup failure.", "UnknownError");
+      }
+      return originalDelete.call(this, key);
+    };
+  });
+
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+  await page.evaluate(() => sessionStorage.setItem("e2e-fail-upload-delete-once", "1"));
+
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
+  await expect(page.getByText("Audio tạm đã được xóa. Bấm Xong để dọn nốt dữ liệu phiên.", { exact: true })).toBeVisible();
+  const remoteDeleted = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "null")?.remoteDeleted, activeSessionKey);
+  await expect.poll(remoteDeleted).toBe(true);
+  await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(1);
+  await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(0);
+  expect(providers.calls.delete).toBe(1);
+  expect(providers.calls.transcribe).toBe(1);
+
+  await page.reload();
+  await expect(page.getByText("Audio tạm đã được xóa. Bấm Xong để dọn nốt dữ liệu phiên.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kiểm tra lại", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Xong", exact: true })).toBeEnabled();
+  expect(providers.calls.delete).toBe(1);
+  expect(providers.calls.transcribe).toBe(1);
+
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).toBeNull();
+  await expectLocalSessionData(page, 0);
+  expect(providers.calls.delete).toBe(1);
+  expect(providers.calls.transcribe).toBe(1);
+});
+
+test("does not automatically retry a quota failure after reload; manual Thử lại resumes", async ({ page }) => {
   const providers = await mockProviders(page, { transcription: "quota" });
   await page.goto("/");
   await uploadWave(page);
-  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
+
+  await expect.poll(() => providers.calls.transcribe).toBe(1);
+  await expect(page.locator("main").getByRole("alert")).toContainText("Hết quota E2E.");
+  await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
   await expect(page.locator("main").getByRole("alert")).toContainText("Hết quota E2E.");
   expect(providers.calls.transcribe).toBe(1);
 
   providers.setTranscription("success");
-  await page.getByRole("button", { name: "Thử nhận diện lại", exact: true }).click();
-  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await waitForDefaultTranscription(page, providers.calls);
   expect(providers.calls.transcribe).toBe(2);
 });
 
-test("does not retry malformed or quota-limited translation responses and keeps the transcript", async ({ page }) => {
-  const providers = await mockProviders(page, { transcription: "malformed", translation: "quota" });
-  await page.goto("/");
-  await uploadWave(page);
-  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText("Kết quả nhận diện không hợp lệ");
-  expect(providers.calls.transcribe).toBe(1);
-
-  providers.setTranscription("success");
-  await page.getByRole("button", { name: "Thử nhận diện lại", exact: true }).click();
-  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText("Hết quota E2E.");
-  expect(providers.calls.translate).toBe(1);
-  await expect(page.getByText(english, { exact: true })).toBeVisible();
-  await expect(page.getByText(vietnamese, { exact: true })).toHaveCount(0);
-});
-
-test("removes uploaded asset only after the owner confirms deletion", async ({ page }) => {
-  const providers = await mockProviders(page);
-  await page.goto("/");
-  await uploadWave(page);
-  await openDisclosure(page, "Quản lý bài nghe");
-  page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Xóa lesson.wav", exact: true }).click();
-  await expect(page.getByText("Đã xóa audio khỏi Cloudinary và trình duyệt.", { exact: true })).toBeVisible();
-  expect(providers.calls.delete).toBe(1);
-  await expect(page.getByText("Chưa có audio. Thêm một bài nghe để bắt đầu.", { exact: true })).toBeVisible();
-});
-
-test("completes a silent recording without inventing transcript or translation", async ({ page }) => {
-  const providers = await mockProviders(page, { transcription: "silence" });
-  await page.goto("/");
-  await uploadWave(page, "silent.wav");
-  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
-  await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Không nhận được lời thoại trong audio này.", { exact: false })).toBeVisible();
-  await expect(page.getByText("0 đoạn lời thoại", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true })).toHaveCount(0);
-  expect(providers.calls.transcribe).toBe(1);
-  expect(providers.calls.translate).toBe(0);
-});
-
-test("pauses after one chunk, survives refresh and resumes only the unfinished chunk", async ({ page }) => {
+test("pauses after one chunk, survives reload, and resumes only the unfinished chunk", async ({ page }) => {
   const providers = await mockProviders(page, { duration: 30, firstChunkDelayMs: 750 });
   await page.goto("/");
   await uploadWave(page, "two-chunks.wav", 30);
-  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
+
   await expect.poll(() => providers.calls.transcribe).toBe(1);
   await expect(page.getByRole("button", { name: "Tạm dừng nhận diện", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tạm dừng nhận diện", exact: true }).click();
-  await expect(page.getByText("Tiến độ đã lưu: 1/2 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu tiến độ: 1/2 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(english);
   expect(providers.calls.transcribeChunkIndices).toEqual([0]);
 
   await page.reload();
-  await expect(page.getByText("Tiến độ đã lưu: 1/2 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu tiến độ: 1/2 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tiếp tục nhận diện", exact: true })).toBeVisible();
+  expect(providers.calls.transcribeChunkIndices).toEqual([0]);
+
   await page.getByRole("button", { name: "Tiếp tục nhận diện", exact: true }).click();
   await expect(page.getByText("Đã nhận diện: 2/2 đoạn.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue(`${english}\n\n${secondEnglish}`);
   expect(providers.calls.transcribeChunkIndices).toEqual([0, 1]);
 });
 
-test("imports a second backup, switches saved transcripts and makes no new AI calls", async ({ page }, testInfo) => {
-  const providers = await mockProviders(page);
-  const secondEnglish = "A restored project sentence.";
-  const secondVietnamese = "Một câu trong project đã khôi phục.";
+test("completes silent audio with an empty transcript and clears it with Xong", async ({ page }) => {
+  const providers = await mockProviders(page, { transcription: "silence" });
   await page.goto("/");
-  await uploadWave(page, "first.wav");
+  await uploadWave(page, "silent.wav");
 
-  await page.getByRole("button", { name: "Nhận diện lời thoại", exact: true }).click();
+  await expect.poll(() => providers.calls.transcribe).toBe(1);
   await expect(page.getByText("Đã nhận diện: 1/1 đoạn.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Dịch các đoạn đang chờ", exact: true }).click();
-  await expect(page.getByText(vietnamese, { exact: true })).toBeVisible();
+  await expect(page.getByText("Không nhận được lời thoại trong audio này.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Copy transcript", exact: true })).toBeDisabled();
+  expect(providers.calls.translate).toBe(0);
+
+  await page.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect.poll(() => providers.calls.delete).toBe(1);
+  await expect(page.getByRole("button", { name: "Chọn file audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expectLocalSessionData(page, 0);
+});
+
+test("shows an explicit retry for malformed provider output without discarding the current audio", async ({ page }) => {
+  const providers = await mockProviders(page, { transcription: "malformed" });
+  await page.goto("/");
+  await uploadWave(page);
+
+  await expect.poll(() => providers.calls.transcribe).toBe(1);
+  await expect(page.locator("main").getByRole("alert")).toContainText("Kết quả nhận diện không hợp lệ");
+  await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
+  await expectActiveSession(page);
+  await expectLocalSessionData(page, 1);
   expect(providers.calls.transcribe).toBe(1);
-  expect(providers.calls.translate).toBe(1);
-
-  await openDisclosure(page, "Quản lý bài nghe");
-  const backupDownloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Sao lưu project", exact: true }).click();
-  const backupDownload = await backupDownloadPromise;
-  const backupPath = testInfo.outputPath("first.project.json");
-  await backupDownload.saveAs(backupPath);
-  const firstBackup = JSON.parse(await readFile(backupPath, "utf8")) as BackupFixture;
-  if (!firstBackup.upload.asset || !firstBackup.checkpoint) throw new Error("The generated backup must include audio and transcript data.");
-
-  const secondBackup: BackupFixture = structuredClone(firstBackup);
-  if (!secondBackup.upload.asset || !secondBackup.checkpoint) throw new Error("The copied backup must include audio and transcript data.");
-  const secondPublicId = "audio-translator/22222222-2222-4222-8222-222222222222";
-  const secondAssetId = "e2e-restored-asset-id";
-  secondBackup.upload.id = secondPublicId;
-  secondBackup.upload.publicId = secondPublicId;
-  secondBackup.upload.name = "restored.wav";
-  secondBackup.upload.asset.publicId = secondPublicId;
-  secondBackup.upload.asset.assetId = secondAssetId;
-  secondBackup.checkpoint.publicId = secondPublicId;
-  secondBackup.checkpoint.assetId = secondAssetId;
-  for (const chunk of secondBackup.checkpoint.completedChunks) {
-    for (const segment of chunk.segments) {
-      segment.originalText = secondEnglish;
-      segment.translatedText = secondVietnamese;
-    }
-  }
-
-  await openDisclosure(page, "Lưu trữ và khôi phục");
-  await page.getByRole("button", { name: "Khôi phục JSON", exact: true }).click();
-  await page.getByLabel("Chọn bản sao lưu project JSON").setInputFiles({
-    name: "restored.project.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(secondBackup)),
-  });
-
-  await expect(page.getByRole("heading", { name: "restored.wav", exact: true })).toBeVisible();
-  await expect(page.getByText(secondEnglish, { exact: true })).toBeVisible();
-  await expect(page.locator('section[aria-label^="Lời thoại "]:visible')).toHaveCount(1);
-  expect(providers.calls.transcribe).toBe(1);
-  expect(providers.calls.translate).toBe(1);
-
-  const audioPicker = page.getByLabel("Chọn bài nghe", { exact: true });
-  await expect(audioPicker).toBeVisible();
-  await audioPicker.selectOption({ label: "first.wav" });
-  await expect(page.getByText(english, { exact: true })).toBeVisible();
-  await expect(page.getByText(secondEnglish, { exact: true })).toBeHidden();
-  await expect(page.locator('section[aria-label^="Lời thoại "]:visible')).toHaveCount(1);
-  expect(providers.calls.transcribe).toBe(1);
-  expect(providers.calls.translate).toBe(1);
 });
