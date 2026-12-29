@@ -1,6 +1,6 @@
 ﻿# AI Audio Translator
 
-Web app luyện nghe và dịch audio Anh–Việt. Kế hoạch phát triển nằm trong [PLAN.md](./PLAN.md).
+Website luyện nghe và dịch audio Anh–Việt dành cho người quen. Mở bằng trình duyệt và dùng trực tiếp, không cần đăng nhập, tạo tài khoản hoặc cài ứng dụng. Không xây dựng app native/mobile/desktop. Kế hoạch phát triển nằm trong [PLAN.md](./PLAN.md).
 
 ## Chạy local
 
@@ -8,7 +8,7 @@ Yêu cầu Node.js 24.x và npm. Repo dùng npm cùng `package-lock.json`.
 
 ```powershell
 npm ci
-Copy-Item .env.example .env.local
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 npm run dev
 ```
 
@@ -23,7 +23,7 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 - Cloudinary SDK và Cloudflare Workers AI REST transport chỉ được import phía server.
 - Kiểu dữ liệu project/segment, lỗi API chuẩn hóa, ESLint và CI GitHub Actions.
 
-Đây là nền dự án. Upload, transcription, translation, player, IndexedDB và export chưa được triển khai. Chưa có authentication/session hoặc rate limit. Chỉ endpoint health được mở; cần hoàn thiện bảo vệ truy cập trước khi thêm endpoint gọi provider.
+Đây là nền website. Upload, transcription, translation, player, IndexedDB và export chưa được triển khai. Trang web và health check truy cập công khai. Không triển khai mật khẩu, tài khoản hoặc session; các API xử lý audio phải dùng kiểm tra đầu vào và giới hạn request phía server.
 
 ## Cấu hình dịch vụ
 
@@ -34,17 +34,30 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 | `CLOUDINARY_CLOUD_NAME` | Cloud name của môi trường Cloudinary |
 | `CLOUDINARY_API_KEY` | API key phía server |
 | `CLOUDINARY_API_SECRET` | API secret phía server |
-| `CLOUDINARY_UPLOAD_PRESET` | Tên signed upload preset dành cho ứng dụng |
+| `CLOUDINARY_UPLOAD_PRESET` | Tên signed upload preset dành cho website |
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID gồm 32 ký tự hex |
 | `CLOUDFLARE_API_TOKEN` | Token có quyền gọi Workers AI trong account |
 | `CLOUDFLARE_TRANSCRIPTION_MODEL` | Mặc định `@cf/openai/whisper-large-v3-turbo` |
 | `CLOUDFLARE_TRANSLATION_MODEL` | Mặc định `@cf/meta/m2m100-1.2b` |
-| `APP_ACCESS_PASSWORD` | Dự trù cho tính năng bảo vệ truy cập; chưa sử dụng |
-| `SESSION_SECRET` | Dự trù cho session; chưa sử dụng |
+| `UPSTASH_REDIS_REST_URL` | HTTPS REST URL của bộ đếm chung cho production/serverless |
+| `UPSTASH_REDIS_REST_TOKEN` | Token của bộ đếm chung, chỉ dùng phía server |
 
-`runWorkersAi(task, input)` trả về `unknown`; mỗi pipeline cần kiểm tra input/output thực tế trước khi dùng. Transport có timeout 45 giây, không tự retry và không trả raw provider errors cho client. Cloudinary dùng `resource_type: video` cho audio khi triển khai upload.
+`runWorkersAi(task, input)` kiểm tra schema input/output và trả về kết quả có kiểu cho từng task. Transport có timeout 45 giây, không tự retry và không trả raw provider errors cho client. Các pipeline tiếp theo vẫn cần xác minh nội dung audio, độ dài thực tế và offset chunk. Cloudinary dùng `resource_type: video` cho audio khi triển khai upload.
 
-Kiểm tra kết nối thực tế ngày 2026-12-29: Cloudinary ping và đọc signed preset thành công; M2M100 dịch Anh–Việt thành công; Whisper nhận diện câu nói thử và trả segment có timestamp. Đây là kiểm tra kết nối trực tiếp với provider; luồng xử lý audio trong ứng dụng chưa triển khai. Quota, giới hạn audio và độ đồng bộ trên file dài chưa được xác minh. Các biến mật khẩu/session hiện chưa tạo cơ chế bảo vệ truy cập.
+Kiểm tra kết nối thực tế ngày 2026-12-29: Cloudinary ping và đọc signed preset thành công; M2M100 dịch Anh–Việt thành công; Whisper nhận diện câu nói thử và trả segment có timestamp. Đây là kiểm tra kết nối trực tiếp với provider; luồng xử lý audio trên website chưa triển khai. Chi tiết quota, schema và giới hạn nằm trong [báo cáo kiểm tra provider](./docs/provider-verification.md).
+
+Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (2026-12-29), với hạn mức 10.000 Neuron/ngày UTC cho toàn tài khoản. Khi hết mức miễn phí, gói Free từ chối yêu cầu tiếp theo. Mức đã dùng/còn lại trong ngày cần xem trên dashboard; lệnh kiểm tra không suy đoán số dư này. Nếu đổi gói, cần cập nhật chính sách chi phí và docs trước khi tăng hạn mức website.
+
+`APP_ACCESS_PASSWORD` và `SESSION_SECRET` không còn dùng. Nếu còn trong `.env.local`, chúng không tạo ra màn hình đăng nhập hoặc hạn chế truy cập website.
+
+## Giới hạn API công khai
+
+- `readJsonBody()` kiểm tra loại nội dung, JSON/schema và số byte thực đọc, kể cả khi thiếu hoặc sai `Content-Length`.
+- `assertSameOrigin()` giới hạn nguồn gửi của browser. Origin không thay thế rate limit vì client ngoài trình duyệt có thể tự đặt header.
+- Các lệnh Workers AI có giới hạn kích thước/schema và dùng chung ngân sách 30 request/phút, 500 request/24 giờ. Giới hạn tính cả request lỗi và không bảo đảm chi phí bằng 0.
+- Local dùng bộ đếm bộ nhớ có giới hạn số khóa. Production/serverless dùng Upstash Redis; thiếu hoặc lỗi bộ đếm thì lệnh gọi provider bị từ chối, không bỏ qua rate limit. Trang web và health check vẫn mở trực tiếp.
+- Khi triển khai các endpoint Cloudinary/audio ở Phase 2 trở đi, phải gọi guard và bộ đếm phía server trước thao tác provider. Chưa có các endpoint đó trong Phase 1.
+- Đã cấu hình CSP, `nosniff`, chống nhúng iframe và policy quyền browser. CSP hiện cho phép inline script để tương thích bootstrap Next.js/theme; chưa có nonce CSP.
 
 ## Lệnh phát triển
 
@@ -53,11 +66,13 @@ Kiểm tra kết nối thực tế ngày 2026-12-29: Cloudinary ping và đọc 
 | `npm run dev` | Dev server |
 | `npm run lint` | Kiểm tra ESLint |
 | `npm run typecheck` | Sinh route types và kiểm tra TypeScript |
+| `npm test` | Test giới hạn request, lỗi API và validation |
+| `npm run check:providers` | Kiểm tra API thật và schema; dùng một lượng nhỏ quota, không chạy trong CI |
 | `npm run build` | Build production |
 | `npm start` | Chạy bản production sau khi build |
-| `npm run check` | Lint, typecheck và build |
+| `npm run check` | Lint, typecheck, test và build |
 
-CI chạy `npm ci` và `npm run check`, không cần provider credentials. Chưa có bộ test cho pipeline audio vì các pipeline chưa được triển khai.
+CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Kiểm tra API thật là lệnh riêng. Pipeline upload/player/export chưa được triển khai nên chưa có test đầu cuối cho các luồng đó.
 
 ## Cấu trúc
 
@@ -77,7 +92,7 @@ src/
 
 Repo local đã được khởi tạo Git. Chưa cấu hình remote GitHub hoặc triển khai Vercel. Có thể import repo vào Vercel với preset Next.js, Node.js 24 và build command `npm run build`; nhập biến môi trường qua phần Settings của dự án khi tích hợp provider.
 
-Trước khi triển khai xử lý audio, hoàn thiện các mục bảo vệ truy cập và kiểm thử provider còn mở trong Phase 1 của `PLAN.md`.
+Website được mở công khai cho người quen, không yêu cầu tài khoản. Khi mở API xử lý audio trên Vercel, cấu hình bộ đếm dùng chung và kiểm tra quota tài khoản theo báo cáo provider; không dùng counter bộ nhớ local làm giới hạn production.
 
 ## Tài liệu tham khảo
 

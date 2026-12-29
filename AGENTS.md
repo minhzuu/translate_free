@@ -1,9 +1,11 @@
 ## Agent usage preference
 
-Work with a single agent by default. Enable multi-agent work only when the user explicitly requests it.
+The user explicitly enabled multi-agent work on 2026-12-29, replacing the previous single-agent preference. Use sub-agents for independent tasks that benefit from parallel work. The primary agent remains responsible for integration and final verification. This preference applies until the user changes it.
 
 ## Project conventions
 
+- Build a website used directly in the browser by the owner's acquaintances. No native/mobile/desktop app, account system, password gate, or login is required.
+- Keep public provider operations bounded by server-side input validation and shared rate limits in production; pages remain publicly accessible.
 - Follow `PLAN.md`; repository setup does not imply implementing every phase.
 - Use npm and keep `package-lock.json` in version control.
 - Keep provider credentials and service modules on the server. Never use `NEXT_PUBLIC_*` for secrets.

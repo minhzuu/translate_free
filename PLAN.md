@@ -1,7 +1,7 @@
 # AI Audio Translator — Development Plan
 
 ## 1. Mục tiêu
-Xây dựng web app luyện nghe tiếng Anh: tải audio lên, nhận diện lời thoại, dịch Anh–Việt theo timestamp, phát đồng bộ phụ đề, chỉnh sửa và xuất kết quả. Ưu tiên chi phí thấp và khả năng khôi phục khi xử lý lỗi.
+Xây dựng website luyện nghe tiếng Anh dành cho người quen: mở bằng trình duyệt và dùng trực tiếp, không cần đăng nhập hoặc cài đặt ứng dụng. Website hỗ trợ tải audio lên, nhận diện lời thoại, dịch Anh–Việt theo timestamp, phát đồng bộ phụ đề, chỉnh sửa và xuất kết quả. Ưu tiên chi phí thấp và khả năng khôi phục khi xử lý lỗi.
 
 ## 2. Technology stack
 
@@ -39,19 +39,20 @@ flowchart TD
     C -->|Audio playback| A
 ```
 
-Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn request body của Vercel. Với audio dài, ưu tiên lấy từng đoạn audio từ Cloudinary bằng transformation phù hợp nếu đã kiểm chứng; phương án dự phòng là chia audio tại client bằng Web Audio API, gửi từng chunk nhỏ qua API. Không gửi URL tùy ý cho server tải xuống: chỉ sử dụng asset thuộc ứng dụng đã xác thực.
+Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn request body của Vercel. Với audio dài, ưu tiên lấy từng đoạn audio từ Cloudinary bằng transformation phù hợp nếu đã kiểm chứng; phương án dự phòng là chia audio tại client bằng Web Audio API, gửi từng chunk nhỏ qua API. Không gửi URL tùy ý cho server tải xuống: chỉ sử dụng asset thuộc website đã được server xác minh.
 
 ## Phase 1 — Khởi tạo dự án và cấu hình
 - [x] Khởi tạo Next.js, TypeScript, Tailwind CSS, shadcn/ui, ESLint.
 - [x] Tạo layout responsive, dark mode, trang chính và các trạng thái loading/error.
 - [x] Tạo service Cloudinary và Cloudflare Workers AI; chuẩn hóa lỗi API.
 - [x] Cấu hình biến môi trường, `.env.example`, `.gitignore`.
-- [ ] Kiểm tra quyền API, model còn khả dụng, schema input/output, timestamp, giới hạn kích thước/thời lượng và quota thực tế.
-- [ ] Thiết lập bảo vệ truy cập cá nhân (mật khẩu/session phía server) và giới hạn request trước khi mở endpoint ra Internet.
+- [x] Kiểm tra quyền API, hai model, schema input/output, timestamp mẫu và quota Cloudinary; ghi lại giới hạn được công bố và chính sách dung lượng/thời lượng của website.
+- [x] Chủ dự án xác nhận Workers AI dùng Free, chưa bật trả phí (2026-12-29): hạn mức 10.000 Neuron/tài khoản/ngày UTC. Lượng đã dùng/còn lại trong ngày cần theo dõi ở dashboard vì inference token không trả tổng ngày. Giới hạn file/thời lượng và đồng bộ trên audio dài tiếp tục được kiểm thử khi triển khai upload/chunk ở Phase 2–3.
+- [x] Giới hạn request và kiểm tra nguồn gửi, schema, dung lượng ở phía server trước khi mở endpoint xử lý audio ra Internet. Website truy cập trực tiếp, không có đăng nhập/mật khẩu/session theo yêu cầu chủ dự án.
 
 **Điều kiện hoàn thành:** chạy local, gọi thử thành công hai model và Cloudinary; không lộ secret trong client bundle.
 
-**Trạng thái setup:** đã có khung dự án và transport service phía server. Kiểm tra API thật ngày 2026-12-29: Cloudinary ping thành công, preset tồn tại và ở chế độ Signed; M2M100 dịch Anh–Việt thành công; Whisper nhận diện đúng câu nói thử và trả segment có timestamp. Chưa xác minh quota, giới hạn file/thời lượng hoặc độ đồng bộ trên audio dài; chưa triển khai authentication, rate limit hoặc các endpoint xử lý audio. Phase 1 chưa hoàn thành toàn bộ.
+**Trạng thái Phase 1:** hoàn tất nền website local theo phạm vi không đăng nhập. Đã có kiểm tra JSON/schema/dung lượng/Origin, rate limit chung cho service Workers AI và các test cho lỗi quota/timeout. Kiểm tra API thật ngày 2026-12-29: Cloudinary ping, signed preset và usage API thành công; M2M100 dịch Anh–Việt thành công; Whisper trả transcript và segment có timestamp. Chủ dự án xác nhận Cloudflare Free, chưa bật trả phí. Xem [báo cáo provider](./docs/provider-verification.md) để phân biệt giới hạn đã đo, giới hạn được công bố và chính sách website. Khi triển khai production, phải cấu hình bộ đếm dùng chung trước khi mở API xử lý audio và theo dõi mức dùng ngày ở dashboard. Upload và các endpoint xử lý audio thuộc Phase 2 trở đi.
 
 ## Phase 2 — Upload và quản lý audio trên Cloudinary
 - [ ] Hỗ trợ MP3, WAV, M4A; kéo thả, kiểm tra MIME, dung lượng, thời lượng.
@@ -124,14 +125,13 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 
 | Method | Endpoint | Nhiệm vụ |
 |---|---|---|
-| POST | /api/auth/login | Xác thực truy cập cá nhân |
 | POST | /api/cloudinary/sign | Ký upload trực tiếp |
 | POST | /api/cloudinary/verify | Xác minh asset đã upload |
 | POST | /api/cloudinary/playback | Cấp URL playback nếu cần |
 | DELETE | /api/cloudinary/asset | Xóa asset đã xác thực |
 | POST | /api/transcribe | Nhận asset/chunk hợp lệ và trả segments |
 | POST | /api/translate | Dịch một nhóm segment có giới hạn |
-| GET | /api/health | Kiểm tra trạng thái ứng dụng, không lộ secret |
+| GET | /api/health | Kiểm tra trạng thái website, không lộ secret |
 
 Dịch lại sử dụng `/api/translate` với một segment. Export, chỉnh sửa và thao tác player chạy ở client.
 
@@ -174,14 +174,14 @@ interface AudioProject {
 audio-translator/
   src/
     app/
-      api/{auth,cloudinary,transcribe,translate,health}/
+      api/{cloudinary,transcribe,translate,health}/
       page.tsx
       layout.tsx
       globals.css
     components/{upload,audio,transcript,history,ui}/
     services/{cloudinary,cloudflare,transcription,translation}/
     hooks/
-    lib/{audio,timestamp,export,indexeddb,validation,auth}/
+    lib/{audio,timestamp,export,indexeddb,validation}/
     types/
   tests/
   public/
@@ -200,14 +200,16 @@ CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_API_TOKEN=
 CLOUDFLARE_TRANSCRIPTION_MODEL=@cf/openai/whisper-large-v3-turbo
 CLOUDFLARE_TRANSLATION_MODEL=@cf/meta/m2m100-1.2b
-APP_ACCESS_PASSWORD=
-SESSION_SECRET=
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
 ```
 
 Không đưa API secret/token hoặc mật khẩu vào biến `NEXT_PUBLIC_*`. Chỉ trả về các tham số upload công khai và chữ ký ngắn hạn cần thiết.
 
 ## 8. Phạm vi MVP và quyết định kỹ thuật
 
+- Chỉ xây dựng website dùng trên trình duyệt cho người quen; không làm ứng dụng native/mobile/desktop, tài khoản, đăng ký hoặc đăng nhập.
+- Trang web mở công khai. Các API gọi provider phải có giới hạn request phía server; production/serverless dùng bộ đếm chung để hạn mức không bị nhân theo số instance. Không dùng Origin hoặc địa chỉ IP do client cung cấp thay cho giới hạn chi phí chung.
 - Cloudinary là nơi lưu audio; không lưu file audio trong filesystem Vercel.
 - IndexedDB lưu transcript và lịch sử cục bộ; chưa có đồng bộ đa thiết bị, database server hoặc quản lý nhiều người dùng.
 - Chưa triển khai thanh toán, upload video, tải YouTube, phân biệt người nói hoặc background queue riêng.

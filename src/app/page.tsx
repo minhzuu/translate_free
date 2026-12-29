@@ -51,11 +51,12 @@ export default function Home() {
           <ul className="mt-6 space-y-4 text-sm">
             <li className="flex items-start gap-3"><Check className="size-4 shrink-0 text-teal-700 dark:text-teal-400" aria-hidden="true" />Next.js, TypeScript, Tailwind CSS và shadcn/ui.</li>
             <li className="flex items-start gap-3"><Check className="size-4 shrink-0 text-teal-700 dark:text-teal-400" aria-hidden="true" />Khung service Cloudinary và Cloudflare ở phía server.</li>
-            <li className="flex items-start gap-3 text-muted-foreground"><CircleDashed className="size-4 shrink-0" aria-hidden="true" />Cần cấu hình API key và kiểm tra kết nối dịch vụ.</li>
+            <li className="flex items-start gap-3"><Check className="size-4 shrink-0 text-teal-700 dark:text-teal-400" aria-hidden="true" />Kết nối nhận diện tiếng nói và dịch Anh–Việt đã được kiểm tra.</li>
+            <li className="flex items-start gap-3"><Check className="size-4 shrink-0 text-teal-700 dark:text-teal-400" aria-hidden="true" />Dùng trên trình duyệt, không cần đăng nhập hoặc cài đặt.</li>
             <li className="flex items-start gap-3 text-muted-foreground"><CircleDashed className="size-4 shrink-0" aria-hidden="true" />Upload, nhận diện lời thoại và dịch audio sẽ được triển khai ở các bước tiếp theo.</li>
           </ul>
           <a href="/api/health" className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-4">
-            Kiểm tra ứng dụng <ArrowUpRight className="size-4" aria-hidden="true" />
+            Kiểm tra website <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>
         </section>
       </main>
