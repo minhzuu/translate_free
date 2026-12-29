@@ -27,6 +27,13 @@ test("parses bounded JSON and validates its schema", async () => {
   await assert.rejects(readJsonBody(request("{}", { "content-encoding": "gzip" }), schema, 100), hasStatus(415));
 });
 
+test("uses the actual browser Host when Next normalizes its internal URL", () => {
+  const internal = new Request("http://localhost:3000/api/action", { headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } });
+  assert.doesNotThrow(() => assertSameOrigin(internal));
+  assert.throws(() => assertSameOrigin(new Request(endpoint, { headers: { host: "translator.example", origin: "https://elsewhere.example", "x-forwarded-host": "elsewhere.example" } })), hasStatus(403));
+  assert.throws(() => assertSameOrigin(new Request(endpoint, { headers: { host: "translator.example@elsewhere.example", origin: "https://elsewhere.example" } })), hasStatus(403));
+});
+
 test("limits actual UTF-8 bytes regardless of missing or false Content-Length", async () => {
   const body = '{"text":"' + "ế".repeat(20) + '"}';
   const headersList: Record<string, string>[] = [{}, { "content-length": "1" }];

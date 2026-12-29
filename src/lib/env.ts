@@ -30,3 +30,11 @@ function parseEnvironment<T extends z.ZodType>(schema: T): z.infer<T> {
 
 export const getCloudinaryEnvironment = () => parseEnvironment(cloudinarySchema);
 export const getCloudflareEnvironment = () => parseEnvironment(cloudflareSchema);
+
+export function getAssetTokenSecret(): string {
+  const result = z.string().min(32).max(512)
+    .refine(value => Buffer.byteLength(value, "utf8") >= 32)
+    .safeParse(process.env.ASSET_TOKEN_SECRET);
+  if (!result.success) throw new ApiError("CONFIGURATION_ERROR", "Kiểm tra cấu hình: ASSET_TOKEN_SECRET.", 503);
+  return result.data;
+}

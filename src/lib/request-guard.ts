@@ -7,7 +7,22 @@ import { ApiError } from "@/lib/api-error";
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
-  if (origin !== new URL(request.url).origin || (site && site !== "same-origin" && site !== "none")) {
+  const target = new URL(request.url);
+  let expectedOrigin = target.origin;
+  const host = request.headers.get("host");
+  // Next.js may normalize request.url to its internal hostname in development.
+  // The actual Host header preserves the browser-facing authority; forwarded
+  // host headers are deliberately ignored.
+  if (host) {
+    try {
+      const external = new URL(`${target.protocol}//${host}`);
+      if (external.username || external.password || external.pathname !== "/" || external.search || external.hash) throw new Error("Invalid host");
+      expectedOrigin = external.origin;
+    } catch {
+      throw new ApiError("ORIGIN_NOT_ALLOWED", "Nguồn gửi yêu cầu không hợp lệ.", 403);
+    }
+  }
+  if (origin !== expectedOrigin || (site && site !== "same-origin" && site !== "none")) {
     throw new ApiError("ORIGIN_NOT_ALLOWED", "Nguồn gửi yêu cầu không hợp lệ.", 403);
   }
 }

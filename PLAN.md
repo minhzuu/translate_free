@@ -55,15 +55,17 @@ Upload trực tiếp từ browser lên Cloudinary để tránh giới hạn requ
 **Trạng thái Phase 1:** hoàn tất nền website local theo phạm vi không đăng nhập. Đã có kiểm tra JSON/schema/dung lượng/Origin, rate limit chung cho service Workers AI và các test cho lỗi quota/timeout. Kiểm tra API thật ngày 2026-12-29: Cloudinary ping, signed preset và usage API thành công; M2M100 dịch Anh–Việt thành công; Whisper trả transcript và segment có timestamp. Chủ dự án xác nhận Cloudflare Free, chưa bật trả phí. Xem [báo cáo provider](./docs/provider-verification.md) để phân biệt giới hạn đã đo, giới hạn được công bố và chính sách website. Khi triển khai production, phải cấu hình bộ đếm dùng chung trước khi mở API xử lý audio và theo dõi mức dùng ngày ở dashboard. Upload và các endpoint xử lý audio thuộc Phase 2 trở đi.
 
 ## Phase 2 — Upload và quản lý audio trên Cloudinary
-- [ ] Hỗ trợ MP3, WAV, M4A; kéo thả, kiểm tra MIME, dung lượng, thời lượng.
-- [ ] API cấp chữ ký upload có thời hạn; khóa folder/preset và tham số được phép.
-- [ ] Browser upload trực tiếp lên Cloudinary, hiển thị tiến trình upload thực tế.
-- [ ] Lưu asset ID, public ID, version, resource type, format, duration, bytes và thông tin playback.
-- [ ] Ưu tiên asset có kiểm soát truy cập; cấp URL playback có thời hạn nếu cấu hình Cloudinary hỗ trợ.
-- [ ] Xác minh asset phía server trước khi transcription hoặc xóa; không tin metadata client.
-- [ ] Xóa audio trên Cloudinary khi người dùng xác nhận xóa dự án; xử lý lỗi xóa và asset mồ côi.
+- [x] Hỗ trợ MP3, WAV, M4A; kéo thả, kiểm tra MIME, magic bytes, dung lượng và thời lượng.
+- [x] API cấp chữ ký upload có thời hạn một giờ theo Cloudinary; khóa folder/preset, public ID, delivery type và các tham số được phép.
+- [x] Browser upload trực tiếp lên Cloudinary bằng XHR, hiển thị tiến trình upload thực tế.
+- [x] Lưu asset ID, public ID, version, resource type, format, duration, bytes và quyền quản lý riêng từng file trong IndexedDB; URL playback được cấp lại khi cần.
+- [x] Asset dùng delivery type authenticated; cấp URL playback có thời hạn 15 phút qua private download API, đã phát thử thành công trên tài khoản hiện tại.
+- [x] Xác minh asset phía server trước khi phát/xóa và làm nền cho transcription; không tin metadata client. Chưa mở API transcription (Phase 3).
+- [x] Xóa audio trên Cloudinary khi người dùng xác nhận; lỗi giữ lại bản ghi để thử lại, upload gián đoạn có bản ghi khôi phục trước khi gửi bytes.
 
 **Điều kiện hoàn thành:** upload, phát và xóa được file thử nghiệm; file vượt giới hạn bị từ chối rõ ràng.
+
+**Trạng thái Phase 2:** hoàn tất trên website local. Đã kiểm thử trình duyệt thật với WAV, MP3, M4A: upload trực tiếp, xác minh metadata, phát audio, tải lại trang, cấp lại link và xác nhận xóa. Đã kiểm tra file giả, file quá 25 MiB (không phát sinh request ký), quyền một file không xóa được file khác, và khôi phục upload bị ngắt. Các file thử đã được xóa. Xem [ghi chú vận hành upload](./docs/audio-upload.md) về lưu dữ liệu trình duyệt, dọn file mồ côi, giới hạn một giờ của chữ ký và bước cấu hình production.
 
 ## Phase 3 — Speech-to-Text và timestamp
 - [ ] Tích hợp Whisper Large V3 Turbo qua REST API phía server.
@@ -196,6 +198,7 @@ CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
 CLOUDINARY_UPLOAD_PRESET=
+ASSET_TOKEN_SECRET=
 CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_API_TOKEN=
 CLOUDFLARE_TRANSCRIPTION_MODEL=@cf/openai/whisper-large-v3-turbo

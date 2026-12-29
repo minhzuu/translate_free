@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
       "img-src 'self' data: blob: https://res.cloudinary.com",
       "font-src 'self'",
       `connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com${development ? " ws://127.0.0.1:* ws://localhost:*" : ""}`,
-      "media-src 'self' blob: https://res.cloudinary.com",
+      "media-src 'self' blob: https://res.cloudinary.com https://api.cloudinary.com",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

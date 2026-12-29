@@ -8,7 +8,7 @@ Yêu cầu Node.js 24.x và npm. Repo dùng npm cùng `package-lock.json`.
 
 ```powershell
 npm ci
-if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm run setup:local
 npm run dev
 ```
 
@@ -22,8 +22,13 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 - Cấu hình provider được kiểm tra khi gọi service; thiếu key không làm hỏng build.
 - Cloudinary SDK và Cloudflare Workers AI REST transport chỉ được import phía server.
 - Kiểu dữ liệu project/segment, lỗi API chuẩn hóa, ESLint và CI GitHub Actions.
+- Chọn/kéo thả MP3, WAV, M4A, kiểm tra nội dung và thời lượng; upload trực tiếp lên Cloudinary với tiến trình thật.
+- Audio authenticated, link nghe 15 phút, xác minh metadata phía server và xóa sau khi xác nhận.
+- Bản ghi quản lý/khôi phục upload trong IndexedDB, mở lại sau refresh và giữ thông tin khi upload/xóa bị lỗi.
 
-Đây là nền website. Upload, transcription, translation, player, IndexedDB và export chưa được triển khai. Trang web và health check truy cập công khai. Không triển khai mật khẩu, tài khoản hoặc session; các API xử lý audio phải dùng kiểm tra đầu vào và giới hạn request phía server.
+Phase 1 và Phase 2 đã hoàn tất cho bản local. Website đã tải lên, phát và xóa audio; nhận diện lời thoại, dịch song ngữ, player nâng cao, lịch sử transcript và export thuộc các phase tiếp theo. Trang web truy cập công khai, không có mật khẩu/tài khoản/session; quyền quản lý từng file là một capability riêng được giữ trong trình duyệt.
+
+Hướng dẫn giới hạn, upload gián đoạn và dọn file trong [ghi chú audio upload](./docs/audio-upload.md).
 
 ## Cấu hình dịch vụ
 
@@ -35,6 +40,7 @@ Nếu đã có `.env.local`, giữ nguyên file đó. Mở http://localhost:3000
 | `CLOUDINARY_API_KEY` | API key phía server |
 | `CLOUDINARY_API_SECRET` | API secret phía server |
 | `CLOUDINARY_UPLOAD_PRESET` | Tên signed upload preset dành cho website |
+| `ASSET_TOKEN_SECRET` | Key ký quyền quản lý từng audio, ít nhất 32 byte; giữ ổn định trên mọi instance/deployment |
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID gồm 32 ký tự hex |
 | `CLOUDFLARE_API_TOKEN` | Token có quyền gọi Workers AI trong account |
 | `CLOUDFLARE_TRANSCRIPTION_MODEL` | Mặc định `@cf/openai/whisper-large-v3-turbo` |
@@ -56,7 +62,7 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 - `assertSameOrigin()` giới hạn nguồn gửi của browser. Origin không thay thế rate limit vì client ngoài trình duyệt có thể tự đặt header.
 - Các lệnh Workers AI có giới hạn kích thước/schema và dùng chung ngân sách 30 request/phút, 500 request/24 giờ. Giới hạn tính cả request lỗi và không bảo đảm chi phí bằng 0.
 - Local dùng bộ đếm bộ nhớ có giới hạn số khóa. Production/serverless dùng Upstash Redis; thiếu hoặc lỗi bộ đếm thì lệnh gọi provider bị từ chối, không bỏ qua rate limit. Trang web và health check vẫn mở trực tiếp.
-- Khi triển khai các endpoint Cloudinary/audio ở Phase 2 trở đi, phải gọi guard và bộ đếm phía server trước thao tác provider. Chưa có các endpoint đó trong Phase 1.
+- Các endpoint `/api/cloudinary/{sign,verify,playback,asset}` dùng chung guard và ngân sách provider với Workers AI. Xác minh/xóa cần capability khớp public ID và marker được ký trong asset; không nhận URL tùy ý từ client.
 - Đã cấu hình CSP, `nosniff`, chống nhúng iframe và policy quyền browser. CSP hiện cho phép inline script để tương thích bootstrap Next.js/theme; chưa có nonce CSP.
 
 ## Lệnh phát triển
@@ -64,6 +70,7 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 | Lệnh | Chức năng |
 | --- | --- |
 | `npm run dev` | Dev server |
+| `npm run setup:local` | Tạo `.env.local` nếu thiếu và sinh key quản lý audio; giữ nguyên credentials/key đang có |
 | `npm run lint` | Kiểm tra ESLint |
 | `npm run typecheck` | Sinh route types và kiểm tra TypeScript |
 | `npm test` | Test giới hạn request, lỗi API và validation |
@@ -72,7 +79,7 @@ Chủ dự án xác nhận Workers AI đang dùng Free, chưa bật trả phí (
 | `npm start` | Chạy bản production sau khi build |
 | `npm run check` | Lint, typecheck, test và build |
 
-CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Kiểm tra API thật là lệnh riêng. Pipeline upload/player/export chưa được triển khai nên chưa có test đầu cuối cho các luồng đó.
+CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các test dùng mock, không gọi provider. Đã kiểm tra luồng upload/phát/xóa WAV, MP3, M4A qua browser với Cloudinary thật; kết quả ở ghi chú audio upload. Chưa có pipeline transcript/translation/export.
 
 ## Cấu trúc
 
@@ -80,8 +87,10 @@ CI chạy `npm ci` và `npm run check`, không cần provider credentials. Các 
 src/
   app/                  # Layout, trang khởi đầu, loading/error/404
     api/health/         # Liveness; không gọi provider hoặc trả cấu hình
+    api/cloudinary/     # Ký upload, xác minh, playback, xóa audio
   components/           # Theme và các component shadcn/ui
-  lib/                  # Env, lỗi API, tiện ích giao diện
+  hooks/                # Điều phối upload và trạng thái khôi phục
+  lib/                  # Env, guard, capability, validation, IndexedDB
   services/
     cloudinary/         # Cloudinary SDK server-only
     cloudflare/         # Workers AI REST transport server-only
@@ -93,6 +102,8 @@ src/
 Repo local đã được khởi tạo Git. Chưa cấu hình remote GitHub hoặc triển khai Vercel. Có thể import repo vào Vercel với preset Next.js, Node.js 24 và build command `npm run build`; nhập biến môi trường qua phần Settings của dự án khi tích hợp provider.
 
 Website được mở công khai cho người quen, không yêu cầu tài khoản. Khi mở API xử lý audio trên Vercel, cấu hình bộ đếm dùng chung và kiểm tra quota tài khoản theo báo cáo provider; không dùng counter bộ nhớ local làm giới hạn production.
+
+`npm run setup:local` đã tạo `ASSET_TOKEN_SECRET` cho môi trường local hiện tại. Trên Vercel, cấu hình cùng key ổn định qua Settings; thiếu key hoặc Upstash khiến thao tác provider bị chặn. Không đổi key sau mỗi lần deploy: key đổi sẽ làm capability của audio đã tải lên không còn hợp lệ. Tài khoản Cloudinary hiện đã xác minh dùng dynamic folder mode và preset Signed không có transformation tự động.
 
 ## Tài liệu tham khảo
 
