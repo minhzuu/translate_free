@@ -42,15 +42,15 @@ Không xóa toàn bộ Cache Storage, theme, ngân sách server hoặc dữ li�
 
 ## Tạo mới
 
-Nút **Tạo mới** nằm cạnh tên file, khả dụng khi không có upload, xử lý hoặc dịch đang chạy. Nút thử xóa audio cũ rồi dọn phiên giống Xong; audio dừng hẳn và màn hình trở về ô chọn file. Không tự mở trình chọn file trong khi request bất đồng bộ đang chạy; bấm Chọn file audio để thêm bài tiếp theo.
+Nút **Tạo mới** nằm cạnh tên file, khả dụng khi không có upload, xử lý hoặc dịch đang chạy. Nút tự dừng audio, xóa transcript/checkpoint phiên cũ và đưa về ô chọn file. Không cần bấm thêm nút dọn thủ công.
 
-Khác với Xong (giữ transcript nếu provider báo lỗi), Tạo mới vẫn đóng transcript khi provider chưa xác nhận xóa được audio. Khi đó checkpoint và marker phiên cũ được dọn; bản ghi capability được giữ ở IndexedDB với trạng thái `cleanup-needed` và public ID được đưa vào `translate-free:pending-audio-cleanups`. Đây chỉ là hàng đợi dọn file, không phải lịch sử transcript. Giao diện báo rõ audio chưa được xóa và cho bấm **Thử dọn audio cũ**, trong khi vẫn nhận bài mới bình thường.
+Nếu xóa audio từ provider thành công, bản ghi upload và marker phiên cũng được dọn ngay. Nếu provider tạm lỗi, transcript cũ và marker vẫn được dọn; chỉ giữ capability tối thiểu cùng public ID trong hàng đợi riêng để tự thử xóa audio sau. Hàng đợi không phải lịch sử transcript và không hiển thị thông báo/nút thao tác thủ công.
 
-Hàng đợi tồn tại sau refresh. Retry chỉ tác động các public ID được đưa vào hàng đợi bằng Tạo mới, không động đến phiên đang mở hoặc thư viện legacy. Chỉ bỏ capability/hàng đợi khi provider xác nhận xóa thành công. Nếu lưu trữ browser lỗi, không cố đóng phiên và làm mất capability. Không tự retry liên tục hay chạy background job để dọn audio.
+Browser tự kiểm tra hàng đợi khi mở trang, kết thúc phiên, có mạng lại hoặc tab hiện lại; trong lúc trang mở, kiểm tra mỗi 60 giây. Chỉ gửi tối đa ba file đến hạn trong một lượt, không xử lý trùng giữa các tab nhờ Web Locks. Không khóa thao tác tạo/upload phiên mới khi dọn file cũ. Chỉ bỏ capability sau khi provider xác nhận đã xóa.
 
-Lỗi `UPLOAD_NOT_SETTLED` có thể xảy ra khi provider không tìm thấy asset nhưng chữ ký upload còn thời hạn: upload cũ vẫn có thể hoàn tất muộn, nên server chưa xác nhận file đã được dọn. Tạo mới không bỏ qua kiểm tra đó; nó giữ riêng quyền dọn, cho làm bài mới và thử xóa lại sau. Nút này không tuyên bố audio đã xóa khi provider chưa xác nhận.
+Mỗi lỗi chờ ít nhất 60 giây trước lần thử tiếp; tôn trọng Retry-After của server. Nếu UPLOAD_NOT_SETTLED, đợi đến khi chữ ký upload hết hạn cộng 5 phút để tránh xóa trước khi upload cũ có thể hoàn tất muộn. Thời điểm thử tiếp nằm ở translate-free:audio-cleanup-retry-at và được giữ qua refresh. Không gửi request liên tục, không gọi AI và không đụng đến phiên đang mở hoặc thư viện legacy.
 
-Nếu chủ website đã xóa các audio cũ thủ công trên Cloudinary, bấm **Đã xóa trên Cloudinary**. Thao tác này chỉ bỏ bản ghi/quyền quản lý của các audio trong hàng đợi local, không gọi provider, không đụng đến phiên đang mở. Thông báo lỗi chờ dọn được xóa và không xuất hiện lại sau refresh. Chỉ dùng nút khi đã thực sự xóa các file cũ; nó dựa trên xác nhận của người dùng, không phải kiểm chứng xóa tự động từ provider.
+Đóng tab sẽ dừng bộ hẹn giờ của browser; dọn tiếp ở lần mở trang sau, không có background job trên server. Không bảo đảm file Cloudinary đã xóa tức thì khi provider đang lỗi. Không xóa hàng loạt toàn bộ dữ liệu website hoặc quyền dọn khi lưu trữ browser gặp lỗi.
 
 ## Đóng tab hoặc refresh
 

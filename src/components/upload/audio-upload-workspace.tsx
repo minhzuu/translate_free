@@ -8,7 +8,7 @@ import { useAudioSession } from "@/hooks/use-audio-session";
 
 const phaseLabels = {
   validating: "Đang kiểm tra audio…", uploading: "Đang tải audio lên…",
-  verifying: "Đang hoàn tất tải lên…", finishing: "Đang dọn phiên…", cleaning: "Đang dọn audio cũ…",
+  verifying: "Đang hoàn tất tải lên…", finishing: "Đang dọn phiên…",
 };
 
 export function AudioUploadWorkspace() {
@@ -66,12 +66,5 @@ export function AudioUploadWorkspace() {
       {state.phase === "uploading" && <progress aria-label="Tiến trình upload audio" value={state.progress} max={100} className="mt-2 h-2 w-full accent-primary" />}
     </div>}
     {state.error && <p role="alert" className="mt-4 rounded border border-destructive/30 p-3 text-sm leading-6 text-destructive">{state.error}</p>}
-    {state.notice && <p role="status" className="mt-4 text-sm leading-6 text-muted-foreground">{state.notice}</p>}
-    {state.pendingCleanup && <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-      <span>Còn bản ghi chờ dọn từ phiên trước.</span>
-      <Button variant="outline" size="sm" disabled={busy || processing} onClick={() => void state.retryCleanup()}>Thử dọn audio cũ</Button>
-      <Button variant="ghost" size="sm" disabled={busy || processing} onClick={() => void state.confirmManualCleanup()}>Đã xóa trên Cloudinary</Button>
-      <p className="w-full">Nếu đã xóa các audio cũ thủ công trên Cloudinary, bấm “Đã xóa trên Cloudinary” để bỏ thông báo chờ dọn.</p>
-    </div>}
   </section>;
 }

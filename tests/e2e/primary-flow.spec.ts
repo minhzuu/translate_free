@@ -9,6 +9,7 @@ const english = "A short test sentence.";
 const secondEnglish = "A second test sentence.";
 const activeSessionKey = "translate-free:active-audio-session";
 const pendingAudioCleanupsKey = "translate-free:pending-audio-cleanups";
+const audioCleanupRetryAtKey = "translate-free:audio-cleanup-retry-at";
 const uploadDatabase = "translate-free-upload-recovery";
 const transcriptionDatabase = "translate-free-transcription-checkpoints";
 
@@ -476,7 +477,7 @@ test("Tạo mới clears a completed session and stops its playing audio before 
   expect(providers.calls.transcribeChunkIndices).toEqual([0, 0]);
 });
 
-test("Tạo mới closes the session when Cloudinary is unsettled and retries queued cleanup beside a new session", async ({ page }) => {
+test("Tạo mới closes an unsettled session and automatically retries its cleanup beside a new session", async ({ page }) => {
   const providers = await mockProviders(page, {
     deleteFails: true,
     deleteFailureStatus: 409,
@@ -488,11 +489,13 @@ test("Tạo mới closes the session when Cloudinary is unsettled and retries qu
 
   await page.getByRole("button", { name: "Tạo mới", exact: true }).click();
   await expect.poll(() => providers.calls.delete).toBe(1);
-  const cleanupNotice = "Phiên cũ đã đóng. Audio tạm chưa xóa được; bạn có thể tạo phiên mới và thử dọn lại sau.";
-  await expect(page.getByText(cleanupNotice, { exact: true })).toBeVisible();
   await expect(page.getByLabel("Chọn file audio", { exact: true })).toBeEnabled();
   await expect(page.getByRole("textbox", { name: "Transcript", exact: true })).toHaveValue("");
   await expect(page.getByRole("button", { name: "Xong", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Thử dọn audio cũ", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Còn bản ghi chờ dọn từ phiên trước.", { exact: true })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), activeSessionKey)).toBeNull();
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), pendingAudioCleanupsKey)).toEqual([publicId]);
   await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(0);
@@ -500,7 +503,6 @@ test("Tạo mới closes the session when Cloudinary is unsettled and retries qu
   await expect.poll(() => readStoreRecords(page, uploadDatabase, "uploads")).toMatchObject([
     { publicId, status: "cleanup-needed" },
   ]);
-  await expect(page.getByRole("button", { name: "Thử dọn audio cũ", exact: true })).toBeEnabled();
 
   await uploadWave(page, "lesson-2.wav");
   await waitForDefaultTranscription(page, providers.calls, 2);
@@ -511,7 +513,8 @@ test("Tạo mới closes the session when Cloudinary is unsettled and retries qu
   await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(1);
 
   providers.setDeleteFails(false);
-  await page.getByRole("button", { name: "Thử dọn audio cũ", exact: true }).click();
+  await page.evaluate(key => localStorage.setItem(key, "{}"), audioCleanupRetryAtKey);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect.poll(() => providers.calls.delete).toBe(2);
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), pendingAudioCleanupsKey)).toBeNull();
   await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(1);
@@ -520,32 +523,75 @@ test("Tạo mới closes the session when Cloudinary is unsettled and retries qu
   await expect(activeTranscript(page)).toContainText(english);
 });
 
-test("acknowledges a manual Cloudinary deletion without calling the provider or clearing the new session", async ({ page }) => {
+test("automatically cleans a queued old upload after refresh without touching the active session", async ({ page }) => {
   const providers = await mockProviders(page, { deleteFails: true, deleteFailureStatus: 409, deleteFailureCode: "UPLOAD_NOT_SETTLED" });
   await page.goto("/");
   await uploadWave(page);
   await waitForDefaultTranscription(page, providers.calls);
   await page.getByRole("button", { name: "Tạo mới", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toBeVisible();
   await expect.poll(() => providers.calls.delete).toBe(1);
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), pendingAudioCleanupsKey)).toEqual([publicId]);
 
   await uploadWave(page, "new.wav");
   await waitForDefaultTranscription(page, providers.calls, 2);
   const secondPublicId = "audio-translator/00000002-1111-4111-8111-111111111111";
-  await page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true }).click();
+  await expectActiveSession(page, secondPublicId);
+  await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(2);
+  await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(1);
+
+  providers.setDeleteFails(false);
+  await page.evaluate(key => localStorage.setItem(key, "{}"), audioCleanupRetryAtKey);
+  await page.reload();
+  await expect(activeTranscript(page)).toContainText(english);
+  await expectActiveSession(page, secondPublicId);
+  await expect.poll(() => providers.calls.delete).toBe(2);
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), pendingAudioCleanupsKey)).toBeNull();
+  await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(1);
+  await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(1);
+  await expect(page.getByRole("button", { name: "Thử dọn audio cũ", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  expect(providers.calls.delete).toBe(2);
+  expect(providers.calls.transcribe).toBe(2);
+});
+
+test("keeps a temporarily failed queued cleanup and waits until it is due or the tab comes online", async ({ page }) => {
+  const providers = await mockProviders(page, { deleteFails: true, deleteFailureStatus: 503 });
+  await page.goto("/");
+  await uploadWave(page);
+  await waitForDefaultTranscription(page, providers.calls);
+  await page.getByRole("button", { name: "Tạo mới", exact: true }).click();
+  await expect.poll(() => providers.calls.delete).toBe(1);
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), pendingAudioCleanupsKey)).toEqual([publicId]);
+
+  await uploadWave(page, "new.wav");
+  await waitForDefaultTranscription(page, providers.calls, 2);
+  const secondPublicId = "audio-translator/00000002-1111-4111-8111-111111111111";
+  await expectActiveSession(page, secondPublicId);
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "{}"), audioCleanupRetryAtKey)).toMatchObject({
+    [publicId]: expect.any(Number),
+  });
+  await expect.poll(() => page.evaluate(key => Number(JSON.parse(localStorage.getItem(key) ?? "{}")["audio-translator/11111111-1111-4111-8111-111111111111"]), audioCleanupRetryAtKey)).toBeGreaterThan(Date.now());
+
+  providers.setDeleteFails(false);
+  await page.waitForTimeout(1_200);
+  expect(providers.calls.delete).toBe(1);
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "[]"), pendingAudioCleanupsKey)).toEqual([publicId]);
+  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Thử dọn audio cũ", exact: true })).toHaveCount(0);
+
+  await page.evaluate(key => {
+    const retryAt = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, number>;
+    retryAt["audio-translator/11111111-1111-4111-8111-111111111111"] = 0;
+    localStorage.setItem(key, JSON.stringify(retryAt));
+  }, audioCleanupRetryAtKey);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => providers.calls.delete).toBe(2);
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), pendingAudioCleanupsKey)).toBeNull();
   await expect.poll(() => countStoreRecords(page, uploadDatabase, "uploads")).toBe(1);
   await expect.poll(() => countStoreRecords(page, transcriptionDatabase, "checkpoints")).toBe(1);
   await expectActiveSession(page, secondPublicId);
-  expect(providers.calls.delete).toBe(1);
-
-  await page.reload();
   await expect(activeTranscript(page)).toContainText(english);
-  await expectActiveSession(page, secondPublicId);
-  await expect(page.getByRole("button", { name: "Đã xóa trên Cloudinary", exact: true })).toHaveCount(0);
-  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
-  expect(providers.calls.delete).toBe(1);
 });
 
 test("toggles Vietnamese inside the timed segment and keeps cached translations out of the clipboard", async ({ page }) => {

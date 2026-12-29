@@ -2,7 +2,7 @@ import type { SignedAudioUpload, VerifiedAudioUpload, AudioPlayback } from "@/ty
 import type { UploadRecord } from "@/types/upload";
 
 export class UploadRequestError extends Error {
-  constructor(message: string, public readonly code: string, public readonly status: number) {
+  constructor(message: string, public readonly code: string, public readonly status: number, public readonly retryAfterSeconds?: number) {
     super(message);
   }
 }
@@ -22,7 +22,9 @@ export async function cloudinaryApi<T>(path: string, input: unknown, method = "P
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new UploadRequestError(body?.error?.message ?? "Không thể xử lý yêu cầu. Vui lòng thử lại.", body?.error?.code ?? "REQUEST_FAILED", response.status);
+    const delay = Number(response.headers.get("retry-after"));
+    throw new UploadRequestError(body?.error?.message ?? "Không thể xử lý yêu cầu. Vui lòng thử lại.", body?.error?.code ?? "REQUEST_FAILED", response.status,
+      Number.isFinite(delay) && delay > 0 ? Math.min(86_400, Math.ceil(delay)) : undefined);
   }
   if (body === null) throw new UploadRequestError("Phản hồi không hợp lệ. Vui lòng kiểm tra lại.", "INVALID_RESPONSE", 502);
   return body as T;

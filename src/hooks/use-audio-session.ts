@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { validateAudioFile, AudioFileValidationError } from "@/lib/audio-file";
 import { signAudioUpload, uploadAudioDirect, verifyAudio, UploadRequestError } from "@/lib/cloudinary-client";
-import { ACTIVE_AUDIO_SESSION_KEY, finishActiveAudio, loadActiveAudio, markActiveAudio, markRemoteAudioDeleted, deferActiveAudioCleanup, pendingAudioCleanups, retryPendingAudioCleanups, acknowledgeManualAudioCleanup } from "@/lib/audio-session";
+import { ACTIVE_AUDIO_SESSION_KEY, finishActiveAudio, loadActiveAudio, markActiveAudio, markRemoteAudioDeleted, deferActiveAudioCleanup, retryPendingAudioCleanups } from "@/lib/audio-session";
 import { saveUpload, removeUpload } from "@/lib/upload-storage";
 import type { UploadRecord } from "@/types/upload";
 
-type Phase = "validating" | "uploading" | "verifying" | "finishing" | "cleaning";
+type Phase = "validating" | "uploading" | "verifying" | "finishing";
 
 export function useAudioSession() {
   const [record, setRecord] = useState<UploadRecord | null>(null);
@@ -16,17 +16,36 @@ export function useAudioSession() {
   const [phase, setPhase] = useState<Phase | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
-  const [pendingCleanup, setPendingCleanup] = useState(false);
-  const [notice, setNotice] = useState("");
   const busy = useRef(false);
 
   useEffect(() => {
     let active = true;
     loadActiveAudio().then(saved => {
-      if (active) { setRecord(saved?.record ?? null); setRemoteDeleted(saved?.remoteDeleted ?? false); setPendingCleanup(pendingAudioCleanups().length > 0); setReady(true); }
+      if (active) { setRecord(saved?.record ?? null); setRemoteDeleted(saved?.remoteDeleted ?? false); setReady(true); }
     }).catch(() => { if (active) setError("Không thể đọc phiên audio. Hãy cho phép lưu dữ liệu trang web rồi tải lại."); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    let running = false;
+    async function sweep() {
+      if (!active || running || !navigator.locks || navigator.onLine === false || document.visibilityState === "hidden") return;
+      running = true;
+      try {
+        await navigator.locks.request("audio-cleanup", { ifAvailable: true }, async lock => {
+          if (lock && active) await retryPendingAudioCleanups();
+        });
+      } catch { /* Keep durable cleanup data and retry later without interrupting the current session. */ }
+      finally { running = false; }
+    }
+    void sweep();
+    const timer = window.setInterval(() => void sweep(), 60_000);
+    const resume = () => void sweep();
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("online", resume); document.removeEventListener("visibilitychange", resume); };
+  }, [record?.id]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -47,7 +66,7 @@ export function useAudioSession() {
   async function run(next: Phase, action: () => Promise<void>) {
     if (!ready || busy.current) return;
     if (!navigator.locks) { setError("Cần trình duyệt hỗ trợ Web Locks qua HTTPS hoặc localhost."); return; }
-    busy.current = true; setPhase(next); setError(""); setNotice("");
+    busy.current = true; setPhase(next); setError("");
     try {
       await navigator.locks.request("audio-session", { ifAvailable: true }, async lock => {
         if (!lock) throw new Error("Một tab khác đang xử lý audio. Hãy chờ rồi thử lại.");
@@ -115,9 +134,7 @@ export function useAudioSession() {
           } catch (error) {
             // Only provider request failures may defer a remote cleanup; storage errors stay visible.
             if (!createNew || !(error instanceof UploadRequestError)) throw error;
-            await deferActiveAudioCleanup(record);
-            setPendingCleanup(true);
-            setNotice("Phiên cũ đã đóng. Audio tạm chưa xóa được; bạn có thể tạo phiên mới và thử dọn lại sau.");
+            await deferActiveAudioCleanup(record, error);
           }
           setRecord(null); setProgress(0); setRemoteDeleted(false);
         });
@@ -125,21 +142,5 @@ export function useAudioSession() {
     });
   }
 
-  async function retryCleanup() {
-    await run("cleaning", async () => {
-      await retryPendingAudioCleanups();
-      setPendingCleanup(pendingAudioCleanups().length > 0);
-      setNotice("Đã dọn audio cũ.");
-    });
-  }
-
-  async function confirmManualCleanup() {
-    await run("cleaning", async () => {
-      await acknowledgeManualAudioCleanup();
-      setPendingCleanup(pendingAudioCleanups().length > 0);
-      setNotice("Đã xóa bản ghi chờ dọn trong trình duyệt theo xác nhận của bạn.");
-    });
-  }
-
-  return { record, ready, remoteDeleted, phase, progress, error, notice, pendingCleanup, upload, recover, finish, retryCleanup, confirmManualCleanup, reportError: setError };
+  return { record, ready, remoteDeleted, phase, progress, error, upload, recover, finish, reportError: setError };
 }

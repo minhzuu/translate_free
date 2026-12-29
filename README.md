@@ -9,7 +9,7 @@ Website chuyển audio tiếng Anh thành transcript. Dùng trực tiếp trên 
    Sau khi tạo xong transcript, bật **Tiếng Việt** để dịch và hiện song ngữ trong từng đoạn. Tắt nút này để chỉ đọc tiếng Anh; bật lại dùng bản dịch đã lưu trong phiên.
 3. Bấm **Xong** để xóa audio tạm, dọn transcript/checkpoint của bài hiện tại và trở về ô nhập file.
 
-Muốn chuyển sang bài khác, dùng **Tạo mới** cạnh tên file. Nút này đóng phiên cũ và đưa về ô chọn file; nếu provider chưa xóa được audio, transcript cũ vẫn được dọn và quyền xóa audio được giữ riêng để **Thử dọn audio cũ**, không chặn tạo phiên mới.
+Muốn chuyển sang bài khác, dùng **Tạo mới** cạnh tên file. Nút này tự dừng audio, dọn transcript phiên cũ và đưa về ô chọn file. Nếu provider chưa xóa được audio, quyền dọn được giữ riêng và tự thử lại khi đến hạn; không có nút dọn thủ công và không chặn tạo phiên mới.
 
 Không có xuất file, khôi phục JSON hay lịch sử project trong giao diện hiện tại. Luồng chính giữ gọn, với nút Tiếng Việt tùy chọn. Các module/test từ các phase trước vẫn còn trong repo; yêu cầu tối giản mới thay thế phạm vi giao diện cũ trong `PLAN.md`.
 
