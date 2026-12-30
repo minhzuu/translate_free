@@ -718,7 +718,13 @@ test("plays audio on demand, follows the active transcript segment, and reuses t
   await expect.poll(() => audio.evaluate(element => !(element as HTMLAudioElement).paused)).toBe(true);
   await expect(segment).toHaveAttribute("aria-current", "true");
 
-  await audio.evaluate(element => (element as HTMLAudioElement).pause());
+  await page.getByRole("button", { name: "Tạm dừng phát", exact: true }).click();
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).paused)).toBe(true);
+  await page.getByLabel("Tốc độ phát", { exact: true }).selectOption("1.5");
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).playbackRate)).toBe(1.5);
+  await page.getByRole("slider", { name: "Vị trí phát", exact: true }).fill("0.5");
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime)).toBeCloseTo(0.5, 1);
+  await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).paused)).toBe(true);
   await page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true }).click();
   await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime)).toBeGreaterThanOrEqual(0.2);
   await expect.poll(() => audio.evaluate(element => !(element as HTMLAudioElement).paused)).toBe(true);
@@ -931,6 +937,11 @@ test("pauses after one chunk, survives reload, and resumes only the unfinished c
   await expect(page.getByText("Đã lưu tiến độ: 1/2 đoạn.", { exact: true })).toBeVisible();
   await expect(activeTranscript(page)).toContainText(english);
   await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nghe audio", exact: true })).toBeDisabled();
+  await expect(page.getByRole("slider", { name: "Vị trí phát", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeDisabled();
+  await expect(page.getByText("Audio sẵn sàng khi transcript hoàn tất.", { exact: true })).toBeVisible();
+  expect(providers.calls.playback).toBe(0);
   expect(providers.calls.transcribeChunkIndices).toEqual([0]);
 
   await page.reload();
@@ -944,6 +955,10 @@ test("pauses after one chunk, survives reload, and resumes only the unfinished c
   await expect(activeTranscript(page)).toContainText(secondEnglish);
   await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nghe từ 00:27.200", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nghe audio", exact: true })).toBeEnabled();
+  await expect(page.getByRole("slider", { name: "Vị trí phát", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Nghe từ 00:00.200", exact: true })).toBeEnabled();
+  expect(providers.calls.playback).toBe(0);
   expect(providers.calls.transcribeChunkIndices).toEqual([0, 1]);
 });
 

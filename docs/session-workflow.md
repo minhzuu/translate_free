@@ -12,7 +12,9 @@ Vùng transcript vẫn cho phép chọn/copy thủ công nếu browser chặn Cl
 
 ## Nghe lại và đồng bộ
 
-Bấm **Nghe audio** để lấy link phát có thời hạn và bắt đầu nghe. Dùng thanh audio để play/pause, tua và chỉnh âm lượng; bấm timestamp của một đoạn để nghe từ đầu đoạn đó. Không gọi lại AI khi nghe.
+Chỉ sau khi transcript **Hoàn tất** mới mở nút phát, thanh tua, tốc độ và timestamp. Khi đang xử lý, tạm dừng giữa chừng hoặc lỗi, phần nghe bị khóa; không tự phát khi vừa hoàn tất. Thanh nghe hiển thị thời lượng đã xác minh ngay cả khi chưa lấy link.
+
+Bấm nút phát để lấy link có thời hạn và bắt đầu nghe. Một nút duy nhất đổi giữa phát/tạm dừng; dùng thanh tua và tốc độ 0,5×–2×, hoặc bấm timestamp để nghe từ đầu đoạn. Không gọi lại AI khi nghe. Trong lúc dịch tiếng Việt, transcript gốc đã hoàn tất nên vẫn nghe được.
 
 Đoạn có `start <= currentTime < end` được tô sáng, khoảng trống giữa hai đoạn không tô sáng đoạn giả. Transcript tự cuộn trong vùng đọc theo đoạn đang phát; bỏ chọn **Tự cuộn theo audio** nếu muốn tự đọc ở vị trí khác. Việc cập nhật theo sự kiện HTML Audio của trình duyệt, không đồng bộ chính xác đến từng sample.
 

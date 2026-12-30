@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Square, SquareCheck } from "lucide-react";
+import { Check, Copy, Pause, Play, LoaderCircle, Square, SquareCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranscription } from "@/hooks/use-transcription";
 import { useTranslation } from "@/hooks/use-translation";
@@ -33,6 +33,9 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const [playbackError, setPlaybackError] = useState("");
   const [time, setTime] = useState<number | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  const rateRef = useRef(1);
   const autoStarted = useRef(false);
   const startRef = useRef(state.start);
   const text = transcriptText(state.segments);
@@ -41,6 +44,8 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
   const completed = state.checkpoint?.completedChunks.length ?? 0;
   const total = state.checkpoint?.chunks.length ?? 0;
   const finished = state.checkpoint?.status === "completed";
+  const playbackEnabled = finished && !state.running && !disabled;
+  const duration = record.asset?.duration ?? 0;
   const failed = Boolean(state.error || state.checkpoint?.status === "error");
   const pendingTranslations = pendingTranslationSegments(state.segments).length;
 
@@ -74,7 +79,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
 
   async function playFrom(offset: number) {
     const element = audio.current;
-    if (!element || disabled || loadingPlayback.current) return;
+    if (!element || !playbackEnabled || loadingPlayback.current) return;
     const target = clampSeek(offset, record.asset?.duration ?? 0);
     if (element.src && expires.current > Date.now()) {
       element.currentTime = target; setTime(target);
@@ -98,6 +103,7 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
       element.onloadedmetadata = () => {
         if (generation !== playbackGeneration.current) return;
         element.currentTime = target; setTime(target);
+        element.playbackRate = rateRef.current;
         loadingPlayback.current = false; setPlaybackLoading(false);
         void element.play().catch(error => {
           if (generation === playbackGeneration.current && error?.name !== "AbortError") setPlaybackError("Bấm nút phát trên thanh audio để nghe.");
@@ -111,6 +117,22 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
         setPlaybackError("Không mở được audio. Bấm Nghe audio để thử lại.");
       }
     }
+  }
+
+  function togglePlayback() {
+    if (!playbackEnabled || playbackLoading) return;
+    const element = audio.current;
+    if (element && !element.paused) element.pause();
+    else void playFrom(element?.ended ? 0 : time ?? 0);
+  }
+
+  function seekPlayback(value: number) {
+    if (!playbackEnabled || playbackLoading) return;
+    const element = audio.current;
+    const target = clampSeek(value, duration);
+    if (element?.src && expires.current > Date.now()) {
+      element.currentTime = target; setTime(target);
+    } else void playFrom(target);
   }
 
   useEffect(() => {
@@ -192,19 +214,36 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
       {showVietnamese && translation.error && <p role="alert" className="text-sm text-destructive">{translation.error}</p>}
       {showVietnamese && !translation.running && pendingTranslations > 0 && <Button variant="outline" size="sm" disabled={disabled} onClick={translation.translatePending}>Thử dịch lại</Button>}
 
-      <div className="space-y-3 rounded-lg border p-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="outline" disabled={disabled || playbackLoading} onClick={() => void playFrom(audio.current?.ended ? 0 : time ?? 0)}>{playbackLoading ? "Đang mở audio…" : "Nghe audio"}</Button>
+      <div role="group" aria-label="Thanh nghe audio" className="rounded-lg border bg-muted/20 p-3 sm:p-4">
+        <div className="flex items-center gap-3">
+          <Button variant="default" size="icon-lg" aria-label={playbackLoading ? "Đang mở audio" : playing ? "Tạm dừng phát" : "Nghe audio"} title={playing ? "Tạm dừng" : "Phát audio"} disabled={!playbackEnabled || playbackLoading} onClick={togglePlayback}>
+            {playbackLoading ? <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted-foreground">{!finished ? "Đang chuẩn bị transcript" : playbackLoading ? "Đang mở audio…" : playing ? "Đang phát" : "Nghe lại audio"}</span>
+              <span className="shrink-0 font-mono tabular-nums">{playbackClock(time ?? 0)} <span className="text-muted-foreground">/ {playbackClock(duration)}</span></span>
+            </div>
+            <input type="range" aria-label="Vị trí phát" min={0} max={duration || 1} step={0.05} value={Math.min(time ?? 0, duration)} disabled={!playbackEnabled || playbackLoading} onChange={event => seekPlayback(Number(event.target.value))} className="block h-5 w-full cursor-pointer accent-teal-600 disabled:cursor-not-allowed disabled:opacity-40" />
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">Tốc độ
+            <select aria-label="Tốc độ phát" disabled={!playbackEnabled} value={rate} onChange={event => { const value = Number(event.target.value); setRate(value); rateRef.current = value; if (audio.current) audio.current.playbackRate = value; }} className="h-8 rounded border bg-background px-2 text-foreground disabled:opacity-40">
+              {[0.5, 0.75, 1, 1.25, 1.5, 2].map(value => <option key={value} value={value}>{value}×</option>)}
+            </select>
+          </label>
           <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={autoScroll} onChange={event => setAutoScroll(event.target.checked)} />Tự cuộn theo audio</label>
         </div>
-        <audio ref={audio} controls preload="metadata" aria-label="Nghe lại audio" className="w-full" onPlay={() => setPlaybackError("")} onTimeUpdate={event => setTime(event.currentTarget.currentTime)} onSeeked={event => setTime(event.currentTarget.currentTime)} />
+        <audio ref={audio} hidden preload="metadata" aria-label="Nghe lại audio" onPlay={event => { if (!playbackEnabled) { event.currentTarget.pause(); return; } setPlaying(true); setPlaybackError(""); }} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onTimeUpdate={event => setTime(event.currentTarget.currentTime)} onSeeked={event => setTime(event.currentTarget.currentTime)} />
+        {!finished && <p className="mt-2 text-xs text-muted-foreground">Audio sẵn sàng khi transcript hoàn tất.</p>}
         {playbackError && <p role="alert" className="text-xs text-destructive">{playbackError}</p>}
       </div>
       <div role="region" aria-label="Transcript" tabIndex={0} className="rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <ol ref={list} aria-label="Các đoạn transcript" className="relative max-h-[60dvh] min-h-48 overflow-y-auto p-3">
           {state.segments.map(segment => <li key={segment.id} data-segment-id={segment.id} aria-current={activeId === segment.id ? "true" : undefined}
             className={`flex gap-3 border-l-2 px-3 py-3 leading-7 ${activeId === segment.id ? "border-teal-600 bg-teal-50 dark:bg-teal-950/40" : "border-transparent"}`}>
-            <button type="button" aria-label={`Nghe từ ${formatTime(segment.start)}`} disabled={disabled || playbackLoading} onClick={() => void playFrom(segment.start)} className="mt-1 shrink-0 self-start rounded text-left font-mono text-xs leading-5 text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-teal-400"><span className="block underline underline-offset-4">{formatTime(segment.start)}</span><span className="block text-[10px] text-muted-foreground">→ {formatTime(segment.end)}</span></button>
+            <button type="button" aria-label={`Nghe từ ${formatTime(segment.start)}`} disabled={!playbackEnabled || playbackLoading} onClick={() => void playFrom(segment.start)} className="mt-1 shrink-0 self-start rounded text-left font-mono text-xs leading-5 text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:text-teal-400"><span className="block underline underline-offset-4">{formatTime(segment.start)}</span><span className="block text-[10px] text-muted-foreground">→ {formatTime(segment.end)}</span></button>
             <div className="min-w-0 flex-1 space-y-1">
               <p lang="en" className="whitespace-pre-wrap break-words text-base">{segment.originalText}</p>
               {showVietnamese && (segment.translatedText
@@ -229,4 +268,8 @@ export function SimpleTranscriptionPanel({ record, disabled, onActivity, onDone 
 function formatTime(seconds: number) {
   const ms = Math.round(seconds * 1_000);
   return `${String(Math.floor(ms / 60_000)).padStart(2, "0")}:${String(Math.floor(ms / 1_000) % 60).padStart(2, "0")}.${String(ms % 1_000).padStart(3, "0")}`;
+}
+
+function playbackClock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
